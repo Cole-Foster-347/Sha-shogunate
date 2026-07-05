@@ -20,7 +20,10 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         Group {
-            if !ServiceContainer.shared.authService.isAuthenticated {
+            if appState.isRestoringSession {
+                // Still restoring the persisted session — don't guess a screen yet.
+                ProgressView().controlSize(.large)
+            } else if !ServiceContainer.shared.authService.isAuthenticated {
                 // Not logged in — welcome / login
                 WelcomeView()
             } else if appState.currentDuo == nil {
@@ -32,6 +35,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut, value: appState.currentDuo?.id)
+        .animation(.easeInOut, value: appState.isRestoringSession)
     }
 }
 

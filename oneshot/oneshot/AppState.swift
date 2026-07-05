@@ -24,6 +24,11 @@ class AppState: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
+    /// True until the persisted Supabase session has been restored and (if signed in)
+    /// the active duo loaded. RootView waits on this so cold-start doesn't guess the
+    /// wrong screen while auth is still resolving.
+    @Published var isRestoringSession = true
+
     /// Invite code the creator (A) is currently sharing, while waiting for a partner to accept.
     @Published var activeInviteCode: String?
 
@@ -65,11 +70,17 @@ class AppState: ObservableObject {
 
     // MARK: - Data Loading
 
-    /// Check authentication status and load user data if authenticated
+    /// Check authentication status and load user data if authenticated.
+    ///
+    /// Awaits `checkSession()` FIRST so we read `isAuthenticated` only after the persisted
+    /// session has actually been restored. Reading the flag before that (as before) raced
+    /// with AuthService.init's own restore and left a signed-in user stuck on "Find Your Duo".
     func checkAuthAndLoadData() async {
+        await services.authService.checkSession()
         if services.authService.isAuthenticated {
             await loadUserData()
         }
+        isRestoringSession = false
     }
 
     /// Resume the signed-in user's session against the CANONICAL backend.
