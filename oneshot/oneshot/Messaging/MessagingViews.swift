@@ -78,16 +78,21 @@ final class ChatViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
 
+    /// Set once the current user blocks this match, so the view can pop itself.
+    @Published var didBlock = false
+
     let matchId: UUID
     let myUserId: UUID?
     private let service: ChatService
+    private let reportBlockService: ReportBlockService
     private var channel: RealtimeChannelV2?
     private var listenTask: Task<Void, Never>?
 
-    init(matchId: UUID, service: ChatService, myUserId: UUID?) {
+    init(matchId: UUID, service: ChatService, myUserId: UUID?, reportBlockService: ReportBlockService) {
         self.matchId = matchId
         self.service = service
         self.myUserId = myUserId
+        self.reportBlockService = reportBlockService
     }
 
     func isMine(_ m: ChatMessageDTO) -> Bool { m.senderUserId == myUserId }
@@ -132,6 +137,27 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// Block the other duo and cancel this match (§2). On success, signal the view to pop.
+    func block() async {
+        do {
+            try await reportBlockService.blockMatch(matchId: matchId)
+            await stop() // tear down the Realtime subscription before we leave
+            didBlock = true
+        } catch {
+            print("❌ Chat block error: \(error)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Report the other duo (keeps the chat open).
+    func report(reason: ReportReason) async {
+        do { try await reportBlockService.reportMatch(matchId: matchId, reason: reason) }
+        catch {
+            print("❌ Chat report error: \(error)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
     /// Unsubscribe on view disappear (§8).
     func stop() async {
         listenTask?.cancel()
@@ -145,12 +171,20 @@ final class ChatViewModel: ObservableObject {
 
 struct MatchChatView: View {
     @StateObject private var vm: ChatViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    // Two-step block confirmation (§2): dialog → "are you sure" → block + leave.
+    @State private var showBlockStep1 = false
+    @State private var showBlockStep2 = false
+    @State private var showReportReasons = false
+    @State private var showReportSent = false
 
     init(matchId: UUID) {
         _vm = StateObject(wrappedValue: ChatViewModel(
             matchId: matchId,
             service: ServiceContainer.shared.chatService,
-            myUserId: ServiceContainer.shared.authService.currentUserId
+            myUserId: ServiceContainer.shared.authService.currentUserId,
+            reportBlockService: ServiceContainer.shared.reportBlockService
         ))
     }
 
@@ -192,6 +226,48 @@ struct MatchChatView: View {
         }
         .navigationTitle("Chat")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { showReportReasons = true } label: { Label("Report", systemImage: "flag") }
+                    Button(role: .destructive) { showBlockStep1 = true } label: {
+                        Label("Block", systemImage: "hand.raised")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+            }
+        }
+        // Step 1: initial block confirmation.
+        .confirmationDialog("Block this duo?",
+                            isPresented: $showBlockStep1, titleVisibility: .visible) {
+            Button("Block", role: .destructive) { showBlockStep2 = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This also ends your match and closes this chat.")
+        }
+        // Step 2: "are you sure" — the second confirmation.
+        .alert("Are you sure?", isPresented: $showBlockStep2) {
+            Button("Block", role: .destructive) { Task { await vm.block() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Blocking is permanent — you won't be able to match or chat with this duo again.")
+        }
+        // Report reason picker.
+        .confirmationDialog("Report this duo",
+                            isPresented: $showReportReasons, titleVisibility: .visible) {
+            ForEach(ReportReason.allCases) { reason in
+                Button(reason.rawValue) { Task { await vm.report(reason: reason); showReportSent = true } }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Report sent", isPresented: $showReportSent) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Thanks — our team will take a look. Block this duo too if you'd like to end the match.")
+        }
+        // Leave the chat once the block goes through.
+        .onChange(of: vm.didBlock) { blocked in if blocked { dismiss() } }
         .task { await vm.start() }
         .onDisappear { Task { await vm.stop() } }
     }

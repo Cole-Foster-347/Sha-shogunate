@@ -25,6 +25,7 @@ class ServiceContainer: ObservableObject {
     let matchService: MatchService
     let chatService: ChatService
     let placesService: PlacesService
+    let reportBlockService: ReportBlockService
 
     // MARK: - Initialization
 
@@ -43,6 +44,7 @@ class ServiceContainer: ObservableObject {
         let match = MatchService(authService: auth, userService: user, pairService: pair)
         let chat = ChatService(authService: auth)
         let places = PlacesService()
+        let reportBlock = ReportBlockService(authService: auth)
 
         self.authService = auth
         self.photoService = photo
@@ -57,6 +59,7 @@ class ServiceContainer: ObservableObject {
         self.matchService = match
         self.chatService = chat
         self.placesService = places
+        self.reportBlockService = reportBlock
 
         print("✅ ServiceContainer initialized")
     }

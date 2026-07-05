@@ -13,18 +13,21 @@ final class BrowseViewModel: ObservableObject {
 
     private let service: BrowseService?
     private let likeService: LikeService?
+    private let reportBlockService: ReportBlockService?
     private var activeDuoId: UUID?
 
     /// Live init — fetches from the canonical backend.
-    init(service: BrowseService, likeService: LikeService) {
+    init(service: BrowseService, likeService: LikeService, reportBlockService: ReportBlockService) {
         self.service = service
         self.likeService = likeService
+        self.reportBlockService = reportBlockService
     }
 
     /// Sample init for SwiftUI previews / harnesses (no network).
     init(sampleDuos: [DuoProfileDTO]) {
         self.service = nil
         self.likeService = nil
+        self.reportBlockService = nil
         self.duos = sampleDuos
     }
 
@@ -78,6 +81,18 @@ final class BrowseViewModel: ObservableObject {
         currentIndex += 1
         // TODO(analytics): fire profile_view (§10) for the newly shown card.
     }
+
+    /// Report a duo (trust & safety, §2). Files a `report` row; the card stays visible.
+    /// Blocking is intentionally chat-only — in Browse, a pass already prevents a match.
+    func report(_ duo: DuoProfileDTO, reason: ReportReason) async {
+        guard let reportBlockService else { return }
+        do {
+            try await reportBlockService.report(targetDuoId: duo.id, reason: reason.rawValue)
+        } catch {
+            print("❌ Report error: \(error)")
+            errorMessage = error.localizedDescription
+        }
+    }
 }
 
 // MARK: - Browse View
@@ -91,7 +106,8 @@ struct BrowseView: View {
     init(viewModel: BrowseViewModel? = nil, pendingViewModel: PendingLikesViewModel? = nil) {
         _vm = StateObject(wrappedValue: viewModel
             ?? BrowseViewModel(service: ServiceContainer.shared.browseService,
-                               likeService: ServiceContainer.shared.likeService))
+                               likeService: ServiceContainer.shared.likeService,
+                               reportBlockService: ServiceContainer.shared.reportBlockService))
         _pendingVM = StateObject(wrappedValue: pendingViewModel
             ?? PendingLikesViewModel(service: ServiceContainer.shared.pendingLikesService,
                                      likeService: ServiceContainer.shared.likeService,
@@ -152,11 +168,20 @@ struct BrowseCardStack: View {
     @ObservedObject var vm: BrowseViewModel
     @State private var topOffset: CGSize = .zero
 
+    // Report reason picker + a light "sent" acknowledgement. (Blocking lives in Chat, §2 —
+    // in Browse a pass already prevents a match; report covers Guideline 1.2 content flagging.)
+    @State private var showReportReasons = false
+    @State private var showReportSent = false
+
     var body: some View {
         VStack(spacing: 16) {
             ZStack {
                 ForEach(vm.visibleCards.reversed(), id: \.duo.id) { item in
-                    BrowseDuoCard(duo: item.duo)
+                    BrowseDuoCard(
+                        duo: item.duo,
+                        // Only the top card is interactive — no menu on the cards behind it.
+                        onReport: item.depth == 0 ? { showReportReasons = true } : nil
+                    )
                         .scaleEffect(item.depth == 0 ? 1 : 1 - CGFloat(item.depth) * 0.04)
                         .offset(y: CGFloat(item.depth) * 10)
                         .offset(item.depth == 0 ? topOffset : .zero)
@@ -165,6 +190,23 @@ struct BrowseCardStack: View {
                         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: topOffset)
                         .animation(.easeInOut, value: vm.currentIndex)
                 }
+            }
+            // Report reason picker.
+            .confirmationDialog("Report this duo",
+                                isPresented: $showReportReasons, titleVisibility: .visible) {
+                ForEach(ReportReason.allCases) { reason in
+                    Button(reason.rawValue) {
+                        if let duo = vm.currentDuo {
+                            Task { await vm.report(duo, reason: reason); showReportSent = true }
+                        }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Report sent", isPresented: $showReportSent) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Thanks — our team will take a look. Block this duo too if you'd like it hidden.")
             }
 
             // Pass / Like actions. A drag also just advances (pass) for now.
@@ -220,6 +262,8 @@ struct BrowseCardStack: View {
 
 struct BrowseDuoCard: View {
     let duo: DuoProfileDTO
+    /// Report action — provided only for the interactive top card (§2). Block is chat-only.
+    var onReport: (() -> Void)? = nil
 
     /// Storage paths resolved to signed, expiring URLs (keyed by the stored ref).
     @State private var resolvedURLs: [String: URL] = [:]
@@ -231,6 +275,13 @@ struct BrowseDuoCard: View {
 
                 LinearGradient(colors: [.clear, .black.opacity(0.65)],
                                startPoint: .center, endPoint: .bottom)
+
+                // Overflow menu (report) — top card only.
+                if let onReport {
+                    safetyMenu(onReport: onReport)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(16)
+                }
 
                 VStack(alignment: .leading, spacing: 10) {
                     // CLAUDE.md §9 browse line
@@ -307,6 +358,19 @@ struct BrowseDuoCard: View {
                     .font(.system(size: 72))
                     .foregroundColor(.white.opacity(0.85))
             )
+    }
+
+    /// Report overflow menu shown on the top card (App Store Guideline 1.2 content flagging).
+    private func safetyMenu(onReport: @escaping () -> Void) -> some View {
+        Menu {
+            Button { onReport() } label: { Label("Report", systemImage: "flag") }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+        }
     }
 }
 
