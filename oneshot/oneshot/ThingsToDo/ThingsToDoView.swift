@@ -1,110 +1,148 @@
 import SwiftUI
+import CoreLocation
+import Combine
+
+// MARK: - View model
+
+@MainActor
+final class ThingsToDoViewModel: ObservableObject {
+    @Published var places: [Place] = []
+    @Published var isLoading = false
+    @Published var errorMessage: String?
+    @Published var selectedCategory: PlaceCategory = .coffee
+    /// True when we searched around campus because location is off / unavailable.
+    @Published var usingFallback = true
+
+    private let placesService = PlacesService()
+
+    /// Search the selected category around the user (or campus). Location stays on-device.
+    func load(using location: LocationService) async {
+        isLoading = places.isEmpty
+        errorMessage = nil
+        let origin: CLLocation
+        if location.isAuthorized, let here = await location.currentLocation() {
+            origin = here
+            usingFallback = false
+        } else {
+            origin = LocationService.campus
+            usingFallback = true
+        }
+        do {
+            places = try await placesService.search(selectedCategory.query, near: origin)
+        } catch {
+            print("❌ Things To Do search error: \(error)")
+            places = []
+            errorMessage = error.localizedDescription
+        }
+        isLoading = false
+    }
+}
+
+// MARK: - View
 
 struct ThingsToDoView: View {
-    @EnvironmentObject var appState: AppState
-    @ObservedObject var placesService = ServiceContainer.shared.placesService
-    @State private var selectedCategory: PlaceCategory = .cheapEats
-    /// Launch campus. Per-user location was a OneShot field with no canonical column.
-    private let location: UserLocation = .chicago
+    @StateObject private var vm = ThingsToDoViewModel()
+    @StateObject private var location = LocationService()
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
-                // Location Header
-                HStack {
-                    Image(systemName: "location.fill")
-                        .foregroundColor(.blue)
-                    Text(location.searchLocation)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                    Spacer()
-                }
-                .padding()
-                .background(Color(uiColor: .secondarySystemBackground))
-                
-                // Categories
+                header
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(PlaceCategory.allCases) {
-                            category in
-                            CategoryPill(
-                                category: category,
-                                isSelected: selectedCategory == category
-                            ) {
-                                selectCategory(category)
+                        ForEach(PlaceCategory.allCases) { category in
+                            CategoryPill(category: category,
+                                         isSelected: vm.selectedCategory == category) {
+                                vm.selectedCategory = category
                             }
                         }
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                 }
-                
-                // Content
-                ZStack {
-                    if placesService.isLoading {
-                        ProgressView("Finding the best spots...")
-                    } else if let error = placesService.errorMessage {
-                        VStack(spacing: 16) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.largeTitle)
-                                .foregroundColor(.orange)
-                            Text(error)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                            
-                            if error.contains("API Key") || error.contains("Missing") {
-                                Text("Please add your Google Places API Key in\nEnvironment.swift")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                                    .multilineTextAlignment(.center)
-                            }
-                            
-                            Button("Retry") {
-                                selectCategory(selectedCategory)
-                            }
-                        }
-                    } else if placesService.places.isEmpty {
-                        VStack {
-                            Image(systemName: "magnifyingglass")
-                                .font(.largeTitle)
-                                .foregroundColor(.gray)
-                            Text("No places found")
-                                .foregroundColor(.gray)
-                        }
-                    } else {
-                        List(placesService.places) {
-                            place in
-                            PlaceRow(place: place)
-                        }
-                        .listStyle(.plain)
-                        .refreshable {
-                            await placesService.fetchPlaces(
-                                category: selectedCategory,
-                                location: location
-                            )
-                        }
-                    }
-                }
+
+                content
             }
-            .navigationTitle("Things to Do")
+            .navigationTitle(Copy.ThingsToDo.title)
             .navigationBarTitleDisplayMode(.inline)
-        }
-        .onAppear {
-            // Load initial data only if empty
-            if placesService.places.isEmpty {
-                selectCategory(.cheapEats)
+            .task(id: vm.selectedCategory) { await vm.load(using: location) }
+            .onChange(of: location.authorization) { _, _ in
+                Task { await vm.load(using: location) }
             }
         }
     }
-    
-    private func selectCategory(_ category: PlaceCategory) {
-        selectedCategory = category
-        Task {
-            await placesService.fetchPlaces(
-                category: category,
-                location: location
-            )
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: vm.usingFallback ? "building.columns.fill" : "location.fill")
+                .foregroundColor(.uchicagoMaroon)
+            Text(vm.usingFallback ? Copy.ThingsToDo.nearCampus : Copy.ThingsToDo.nearYou)
+                .font(.subheadline.weight(.medium))
+            Spacer()
+            if !location.isAuthorized {
+                Button(Copy.ThingsToDo.useMyLocation) { useMyLocation() }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundColor(.uchicagoMaroon)
+            }
         }
+        .padding()
+        .background(Color(uiColor: .secondarySystemBackground))
+    }
+
+    private func useMyLocation() {
+        if location.isDenied {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        } else {
+            Task {
+                await location.requestPermissionIfNeeded()
+                await vm.load(using: location)
+            }
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
+        ZStack {
+            if vm.isLoading {
+                ProgressView(Copy.ThingsToDo.loading)
+            } else if let error = vm.errorMessage {
+                VStack(spacing: 16) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.largeTitle)
+                        .foregroundColor(.orange)
+                    Text(Copy.ThingsToDo.errorTitle).font(.headline)
+                    Text(error)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                    Button(Copy.ThingsToDo.retry) {
+                        Task { await vm.load(using: location) }
+                    }
+                }
+            } else if vm.places.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.largeTitle)
+                        .foregroundColor(.gray)
+                    Text(Copy.ThingsToDo.empty)
+                        .foregroundColor(.gray)
+                }
+            } else {
+                List(vm.places) { place in
+                    PlaceRow(place: place)
+                }
+                .listStyle(.plain)
+                .refreshable { await vm.load(using: location) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -114,7 +152,7 @@ struct CategoryPill: View {
     let category: PlaceCategory
     let isSelected: Bool
     let action: () -> Void
-    
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -134,62 +172,39 @@ struct CategoryPill: View {
 
 struct PlaceRow: View {
     let place: Place
-    
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(place.name)
-                        .font(.headline)
-                    
-                    Text(place.formattedAddress)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(place.name)
+                    .font(.headline)
+                if !place.address.isEmpty {
+                    Text(place.address)
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .lineLimit(2)
                 }
-                
-                Spacer()
-                
-                if let rating = place.rating {
-                    HStack(spacing: 4) {
-                        Image(systemName: "star.fill")
-                            .font(.caption2)
-                            .foregroundColor(.yellow)
-                        Text(String(format: "%.1f", rating))
-                            .font(.caption.weight(.bold))
-                        if let count = place.userRatingCount {
-                            Text("(\(count))")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .cornerRadius(8)
-                }
-            }
-            
-            HStack {
-                if let types = place.types {
-                    Text(types.prefix(2).map { $0.replacingOccurrences(of: "_", with: " ").capitalized }.joined(separator: " • "))
+                if let distance = place.distance {
+                    Label(distance.friendlyDistance, systemImage: "figure.walk")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
-                
-                Spacer()
-                
-                if let mapsUri = place.googleMapsUri, let url = URL(string: mapsUri) {
-                    Link(destination: url) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "map")
-                            Text("Maps")
-                        }
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                    }
-                }
             }
+
+            Spacer()
+
+            Button {
+                place.openInMaps()
+            } label: {
+                Label(Copy.ThingsToDo.maps, systemImage: "map")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color(uiColor: .secondarySystemBackground))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(.uchicagoMaroon)
         }
         .padding(.vertical, 4)
     }

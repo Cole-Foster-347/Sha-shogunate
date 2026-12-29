@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import Supabase
 import Realtime
+import CoreLocation
 
 // MARK: - Matches list
 
@@ -103,6 +104,8 @@ final class ChatViewModel: ObservableObject {
 
     /// Set once the current user blocks this match, so the view can pop itself.
     @Published var didBlock = false
+    /// The match's pinned venue (0012), live via match UPDATEs.
+    @Published var meetupSpot: MeetupSpot?
 
     let matchId: UUID
     let myUserId: UUID?
@@ -110,6 +113,8 @@ final class ChatViewModel: ObservableObject {
     private let reportBlockService: ReportBlockService
     private var channel: RealtimeChannelV2?
     private var listenTask: Task<Void, Never>?
+    private var meetupTask: Task<Void, Never>?
+    private let matchService = ServiceContainer.shared.matchService
 
     init(matchId: UUID, service: ChatService, myUserId: UUID?, reportBlockService: ReportBlockService) {
         self.matchId = matchId
@@ -129,9 +134,14 @@ final class ChatViewModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
         isLoading = false
+        meetupSpot = try? await matchService.fetchMeetupSpot(matchId: matchId)
 
         let ch = service.channel(matchId: matchId)
         channel = ch
+        let meetupStream = matchService.meetupUpdates(on: ch, matchId: matchId)
+        meetupTask = Task { [weak self] in
+            for await spot in meetupStream { self?.meetupSpot = spot }
+        }
         // Register the postgres-change listener BEFORE subscribing.
         let stream = service.messageInserts(on: ch, matchId: matchId)
         listenTask = Task { [weak self] in
@@ -143,6 +153,17 @@ final class ChatViewModel: ObservableObject {
             }
         }
         await ch.subscribe()
+    }
+
+    func setMeetupSpot(_ place: Place) async {
+        do {
+            try await matchService.setMeetupSpot(matchId: matchId, place: place)
+            meetupSpot = MeetupSpot(name: place.name, address: place.address,
+                                    lat: place.coordinate.latitude, lng: place.coordinate.longitude)
+        } catch {
+            print("❌ Set meetup spot error: \(error)")
+            errorMessage = error.localizedDescription
+        }
     }
 
     func send() async {
@@ -185,6 +206,8 @@ final class ChatViewModel: ObservableObject {
     func stop() async {
         listenTask?.cancel()
         listenTask = nil
+        meetupTask?.cancel()
+        meetupTask = nil
         if let channel {
             await channel.unsubscribe()
             self.channel = nil
@@ -202,6 +225,7 @@ struct MatchChatView: View {
     @State private var showReportReasons = false
     @State private var showReportSent = false
     @State private var showCheckIn = false
+    @State private var showSpotPicker = false
 
     init(matchId: UUID) {
         _vm = StateObject(wrappedValue: ChatViewModel(
@@ -214,6 +238,8 @@ struct MatchChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            MeetupSpotBanner(spot: vm.meetupSpot) { showSpotPicker = true }
+            Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 8) {
@@ -301,6 +327,9 @@ struct MatchChatView: View {
         // Chat-triggered check-in sheet.
         .sheet(isPresented: $showCheckIn) {
             CheckInView(matchId: vm.matchId)
+        }
+        .sheet(isPresented: $showSpotPicker) {
+            MeetupSpotPicker { place in Task { await vm.setMeetupSpot(place) } }
         }
         // Leave the chat once the block goes through.
         .onChange(of: vm.didBlock) { blocked in if blocked { dismiss() } }

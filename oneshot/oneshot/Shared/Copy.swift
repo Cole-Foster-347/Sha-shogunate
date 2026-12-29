@@ -67,4 +67,17 @@ enum Copy {
         static let deleteAccount = "Delete account"
         static let deleteConfirm = "This permanently deletes your account, your duos, and their matches."
     }
+
+    // MARK: Things To Do (placeholder)
+    enum ThingsToDo {
+        static let title = "Things to Do"
+        static let nearYou = "Near you"
+        static let nearCampus = "Near campus"
+        static let useMyLocation = "Use my location"
+        static let loading = "Finding spots nearby…"
+        static let errorTitle = "Couldn't load spots"
+        static let retry = "Retry"
+        static let empty = "No spots found nearby"
+        static let maps = "Maps"
+    }
 }

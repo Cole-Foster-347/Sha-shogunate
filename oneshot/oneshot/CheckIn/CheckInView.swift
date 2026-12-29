@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import Supabase
 import Realtime
+import CoreLocation
 
 // MARK: - View model
 
@@ -20,6 +21,18 @@ final class CheckInViewModel: ObservableObject {
 
     /// Ticks once a second so the countdown re-renders.
     @Published var now = Date()
+
+    // Location sanity check (on-device only — the phone's position is never sent or stored).
+    /// The match's pinned venue, if any (0012).
+    @Published var meetupSpot: MeetupSpot?
+    /// My distance from the venue, computed locally. nil = unknown (no spot / location off).
+    @Published var distanceToSpot: CLLocationDistance?
+    @Published var locationUnavailable = false
+    /// Shown when "I'm here" is tapped far from the spot. Soft: you can check in anyway.
+    @Published var showFarWarning = false
+    /// Beyond this, warn before checking in. Generous: indoor GPS drifts.
+    let farThreshold: CLLocationDistance = 400
+    private let location = LocationService()
 
     private let matchId: UUID
     private let service: CheckInService?
@@ -124,6 +137,7 @@ final class CheckInViewModel: ObservableObject {
             let duos = try await service.duoIds(inMatch: matchId)
             myDuoId = duos.mine
             otherDuoId = duos.other
+            meetupSpot = try? await ServiceContainer.shared.matchService.fetchMeetupSpot(matchId: matchId)
             let row = try await service.open(matchId: matchId)
             checkIn = row
             if !row.isComplete {
@@ -137,6 +151,7 @@ final class CheckInViewModel: ObservableObject {
         guard !stopped else { return }
 
         startTicking()
+        if meetupSpot != nil { Task { await refreshDistance() } }
 
         let ch = service.channel(matchId: matchId)
         channel = ch
@@ -159,10 +174,33 @@ final class CheckInViewModel: ObservableObject {
         }
     }
 
-    /// Enter the code and mark my duo arrived.
-    func submit() async {
+    /// Recompute my distance from the pinned venue (on-device).
+    func refreshDistance() async {
+        guard let spotLoc = meetupSpot?.location else { return }
+        if let here = await location.currentLocation() {
+            distanceToSpot = here.distance(from: spotLoc)
+            locationUnavailable = false
+        } else {
+            distanceToSpot = nil
+            locationUnavailable = true
+        }
+    }
+
+    var spotName: String { meetupSpot?.name ?? "" }
+    var isFarFromSpot: Bool { (distanceToSpot ?? 0) > farThreshold }
+
+    /// Enter the code and mark my duo arrived. If a spot is pinned and the phone
+    /// says I'm far from it, ask first (soft — `force` skips the check).
+    func submit(force: Bool = false) async {
         let code = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !code.isEmpty, let service else { return }
+        if !force, meetupSpot != nil {
+            await refreshDistance()
+            if isFarFromSpot {
+                showFarWarning = true
+                return
+            }
+        }
         isSubmitting = true
         errorMessage = nil
         do {
@@ -241,6 +279,30 @@ struct CheckInView: View {
         }
         .task { await vm.start() }
         .onDisappear { Task { await vm.stop() } }
+        .alert(Copy.Meetup.farTitle, isPresented: $vm.showFarWarning) {
+            Button(Copy.Meetup.notYet, role: .cancel) {}
+            Button(Copy.Meetup.checkInAnyway) { Task { await vm.submit(force: true) } }
+        } message: {
+            Text(Copy.Meetup.farMessage((vm.distanceToSpot ?? 0).friendlyDistance, vm.spotName))
+        }
+    }
+
+    /// "📍 Meet at X · You're about 120 m away" — only when a spot is pinned.
+    @ViewBuilder private var spotStatus: some View {
+        if vm.meetupSpot != nil {
+            VStack(spacing: 2) {
+                Label("\(Copy.Meetup.meetAt) \(vm.spotName)", systemImage: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.semibold))
+                if let d = vm.distanceToSpot {
+                    Text(Copy.Meetup.distanceAway(d.friendlyDistance))
+                        .font(.caption)
+                        .foregroundStyle(vm.isFarFromSpot ? .orange : .secondary)
+                } else if vm.locationUnavailable {
+                    Text(Copy.Meetup.locationUnknown).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal)
+        }
     }
 
     private var content: some View {
@@ -264,6 +326,7 @@ struct CheckInView: View {
                     }
 
                     countdown
+                    spotStatus
                     entryField
                 }
 

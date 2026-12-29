@@ -22,7 +22,6 @@ class ServiceContainer: ObservableObject {
     let matchService: MatchService
     let chatService: ChatService
     let checkInService: CheckInService
-    let placesService: PlacesService
     let reportBlockService: ReportBlockService
     let duoService: DuoService
 
@@ -40,7 +39,6 @@ class ServiceContainer: ObservableObject {
         let match = MatchService(authService: auth)
         let chat = ChatService(authService: auth)
         let checkIn = CheckInService(authService: auth)
-        let places = PlacesService()
         let reportBlock = ReportBlockService(authService: auth)
         let duo = DuoService(authService: auth, duoPhotoService: duoPhoto)
 
@@ -54,7 +52,6 @@ class ServiceContainer: ObservableObject {
         self.matchService = match
         self.chatService = chat
         self.checkInService = checkIn
-        self.placesService = places
         self.reportBlockService = reportBlock
         self.duoService = duo
 
