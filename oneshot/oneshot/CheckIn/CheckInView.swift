@@ -5,11 +5,14 @@ import Realtime
 
 // MARK: - View model
 
-/// Drives one match's check-in: open the shared code, count down the soft
-/// window, take the code, and track who has arrived (CLAUDE.md §7 step 8).
+/// Drives one match's check-in: open it, show MY duo's code, count down the
+/// soft window, take THEIR code, and track who has arrived (CLAUDE.md §7 step 8).
+/// Two codes, so each duo can only check in by hearing the other's in person.
 @MainActor
 final class CheckInViewModel: ObservableObject {
     @Published var checkIn: CheckInDTO?
+    /// My duo's code — the one I read out. Never the other duo's (RLS, 0009).
+    @Published var myCode: String?
     @Published var draft = ""
     @Published var isLoading = false
     @Published var isSubmitting = false
@@ -25,6 +28,9 @@ final class CheckInViewModel: ObservableObject {
     private var channel: RealtimeChannelV2?
     private var listenTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
+    /// Set by stop(); start() checks it after each await so a sheet dismissed
+    /// mid-load doesn't go on to open a channel nobody will close.
+    private var stopped = false
 
     /// Grace granted once your match is here and you aren't (§9 grace copy).
     private let graceSecs: TimeInterval = 300
@@ -36,10 +42,11 @@ final class CheckInViewModel: ObservableObject {
     }
 
     /// Sample init for previews (no network) — mirrors PendingLikesViewModel.
-    init(sample: CheckInDTO, mine: UUID, other: UUID) {
+    init(sample: CheckInDTO, myCode: String, mine: UUID, other: UUID) {
         self.matchId = sample.matchId
         self.service = nil
         self.checkIn = sample
+        self.myCode = myCode
         self.myDuoId = mine
         self.otherDuoId = other
     }
@@ -84,12 +91,13 @@ final class CheckInViewModel: ObservableObject {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
-    /// §9: "Check in: enter your code 'PINE' within 10 minutes."
-    /// Rendered from the real code and the row's own window_secs.
+    /// Adapts §9 ("Check in: enter your code 'PINE' within 10 minutes.") to two
+    /// codes: you read yours out and enter theirs. Uses the row's own window_secs.
     var prompt: String {
         guard let checkIn else { return "" }
         let minutes = max(1, checkIn.windowSecs / 60)
-        return "Check in: enter your code '\(checkIn.code)' within \(minutes) minutes."
+        let mine = myCode.map { " '\($0)'" } ?? ""
+        return "Check in: read your code\(mine) to your match, then enter theirs within \(minutes) minutes."
     }
 
     /// §9 grace copy, shown verbatim once your match is here.
@@ -109,18 +117,24 @@ final class CheckInViewModel: ObservableObject {
             startTicking()
             return
         }
+        stopped = false
         isLoading = true
         errorMessage = nil
         do {
             let duos = try await service.duoIds(inMatch: matchId)
             myDuoId = duos.mine
             otherDuoId = duos.other
-            checkIn = try await service.open(matchId: matchId)
+            let row = try await service.open(matchId: matchId)
+            checkIn = row
+            if !row.isComplete {
+                myCode = try await service.myCode(checkInId: row.id)
+            }
         } catch {
             print("❌ Check-in open error: \(error)")
             errorMessage = error.localizedDescription
         }
         isLoading = false
+        guard !stopped else { return }
 
         startTicking()
 
@@ -138,6 +152,11 @@ final class CheckInViewModel: ObservableObject {
             }
         }
         await ch.subscribe()
+        // Dismissed while subscribing: stop() saw no channel yet, so close it here.
+        if stopped {
+            await ch.unsubscribe()
+            channel = nil
+        }
     }
 
     /// Enter the code and mark my duo arrived.
@@ -158,6 +177,7 @@ final class CheckInViewModel: ObservableObject {
 
     /// Unsubscribe on view disappear (§8).
     func stop() async {
+        stopped = true
         tickTask?.cancel()
         tickTask = nil
         listenTask?.cancel()
@@ -226,7 +246,9 @@ struct CheckInView: View {
     private var content: some View {
         ScrollView {
             VStack(spacing: 24) {
-                codeCard
+                if !vm.isComplete {
+                    codeCard
+                }
 
                 if vm.isComplete {
                     completeBanner
@@ -262,11 +284,11 @@ struct CheckInView: View {
     /// The shared word, big enough to read aloud across a table.
     private var codeCard: some View {
         VStack(spacing: 8) {
-            Text("YOUR CODE")
+            Text("YOUR CODE — READ IT TO THEM")
                 .font(.caption).fontWeight(.semibold)
                 .foregroundStyle(.secondary)
                 .tracking(1.5)
-            Text(vm.checkIn?.code ?? "")
+            Text(vm.myCode ?? "")
                 .font(.system(size: 46, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 36).padding(.vertical, 18)
@@ -316,7 +338,7 @@ struct CheckInView: View {
 
     private var entryField: some View {
         VStack(spacing: 12) {
-            TextField("Enter the code", text: $vm.draft)
+            TextField("Their code", text: $vm.draft)
                 .textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
@@ -374,7 +396,7 @@ private func sampleCheckIn(arrived: [String: Bool], status: String = "open") -> 
     return CheckInDTO(
         id: UUID(),
         matchId: UUID(),
-        code: "PINE",
+        code: nil,
         openedAt: opened,
         windowSecs: 600,
         arrived: arrived,
@@ -385,7 +407,7 @@ private func sampleCheckIn(arrived: [String: Bool], status: String = "open") -> 
 #Preview("Waiting") {
     let mine = UUID(), other = UUID()
     return CheckInView(viewModel: CheckInViewModel(
-        sample: sampleCheckIn(arrived: [:]), mine: mine, other: other
+        sample: sampleCheckIn(arrived: [:]), myCode: "PINE", mine: mine, other: other
     ))
 }
 
@@ -393,6 +415,6 @@ private func sampleCheckIn(arrived: [String: Bool], status: String = "open") -> 
     let mine = UUID(), other = UUID()
     return CheckInView(viewModel: CheckInViewModel(
         sample: sampleCheckIn(arrived: [other.uuidString.lowercased(): true]),
-        mine: mine, other: other
+        myCode: "PINE", mine: mine, other: other
     ))
 }

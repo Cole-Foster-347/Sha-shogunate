@@ -4,14 +4,15 @@ import Realtime
 
 /// Canonical check-in for a match (CLAUDE.md §7 step 8, §8 Realtime).
 ///
-/// The two duos share ONE one-word code per match. Each duo marks itself
-/// arrived by entering it; when both are in, the row flips to `complete` and
-/// the other phone learns about it over Realtime (channel `checkin:<matchId>`).
+/// Each duo gets its OWN one-word code (0009_checkin_two_codes.sql) and can only
+/// read its own — RLS on `check_in_code` hides the other duo's. To check in you
+/// enter THEIR code, which you can only get by hearing it in person. When both
+/// duos are in, the row flips to `complete` and the other phone learns about it
+/// over Realtime (channel `checkin:<matchId>`).
 ///
-/// Writes go through the `0007_checkin.sql` functions rather than straight at
-/// the table: `arrived` is a single jsonb keyed by duo_id, so a client-side
-/// read-modify-write would drop the other duo's key when both tap at once.
-/// RLS (0002) still scopes everything to match participants.
+/// All writes go through the security-definer functions (0007/0009); clients
+/// have no write policy on `check_in`. The code is judged server-side, wrong
+/// guesses are counted, and the secret never sits on the Realtime-visible row.
 ///
 /// No GPS, ever (§4.2) — a check-in is a bool plus a timestamp.
 @MainActor
@@ -51,39 +52,57 @@ class CheckInService {
         return rows.first
     }
 
-    /// Mark my duo arrived. The code is judged server-side; a wrong one throws
-    /// `.wrongCode` rather than silently doing nothing.
+    /// My duo's code for this check-in — the one I show the other duo.
+    /// RLS returns only my duo's row, so this can never leak theirs.
+    func myCode(checkInId: UUID) async throws -> String? {
+        struct CodeRow: Decodable { let code: String }
+        let rows: [CodeRow] = try await supabase
+            .from("check_in_code")
+            .select("code")
+            .eq("check_in_id", value: checkInId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        return rows.first?.code
+    }
+
+    /// Mark my duo arrived by entering the OTHER duo's code. Judged server-side;
+    /// a wrong code throws `.wrongCode`, too many throws `.locked`.
     @discardableResult
     func arrive(matchId: UUID, code: String) async throws -> CheckInDTO {
+        struct ArriveResponse: Decodable {
+            let result: String
+            let checkIn: CheckInDTO
+            enum CodingKeys: String, CodingKey { case result; case checkIn = "check_in" }
+        }
+        let response: ArriveResponse
         do {
-            let row: CheckInDTO = try await supabase
+            response = try await supabase
                 .rpc("checkin_arrive", params: [
                     "p_match_id": matchId.uuidString,
                     "p_code": code
                 ])
                 .execute()
                 .value
-            // TODO(analytics): fire checkin_success (§10) once an analytics SDK is wired.
-            return row
         } catch {
             throw CheckInError(from: error)
+        }
+        switch response.result {
+        case "ok", "already_arrived":
+            // TODO(analytics): fire checkin_success (§10) once an analytics SDK is wired.
+            return response.checkIn
+        case "wrong_code": throw CheckInError.wrongCode
+        case "locked":     throw CheckInError.locked
+        default:           throw CheckInError.other(response.result)
         }
     }
 
     /// (my duo, the other duo) for a match — so the UI can tell "I'm here" from
-    /// "they're here" in the `arrived` map. Mirrors ReportBlockService.duos(inMatch:).
+    /// "they're here" in the `arrived` map. Resolved by membership, NOT
+    /// active_duo_id: you can be in several duos and the match may belong to
+    /// one that isn't active right now.
     func duoIds(inMatch matchId: UUID) async throws -> (mine: UUID, other: UUID) {
         let me = try authService.getCurrentUserId()
-
-        struct UserRow: Decodable {
-            let activeDuoId: UUID?
-            enum CodingKeys: String, CodingKey { case activeDuoId = "active_duo_id" }
-        }
-        let users: [UserRow] = try await supabase
-            .from("app_user").select("active_duo_id")
-            .eq("id", value: me.uuidString)
-            .execute().value
-        guard let mine = users.first?.activeDuoId else { throw CheckInError.noActiveDuo }
 
         struct MatchRow: Decodable {
             let duoA: UUID
@@ -95,7 +114,16 @@ class CheckInService {
             .eq("id", value: matchId.uuidString)
             .limit(1)
             .execute().value
-        guard let m = matches.first else { throw CheckInError.noOpenCheckIn }
+        guard let m = matches.first else { throw CheckInError.notParticipant }
+
+        struct DuoRow: Decodable { let id: UUID }
+        let mineRows: [DuoRow] = try await supabase
+            .from("duo_profile").select("id")
+            .in("id", values: [m.duoA.uuidString, m.duoB.uuidString])
+            .or("member_a.eq.\(me.uuidString),member_b.eq.\(me.uuidString)")
+            .limit(1)
+            .execute().value
+        guard let mine = mineRows.first?.id else { throw CheckInError.notParticipant }
 
         return (mine, m.duoA == mine ? m.duoB : m.duoA)
     }
@@ -147,12 +175,13 @@ class CheckInService {
 
 // MARK: - Errors
 
-/// The tokens raised by 0007_checkin.sql, mapped to something showable.
+/// The tokens raised / returned by 0007 + 0009, mapped to something showable.
 enum CheckInError: LocalizedError {
     case wrongCode
+    case locked
     case noOpenCheckIn
     case notParticipant
-    case noActiveDuo
+    case matchInactive
     case other(String)
 
     init(from error: Error) {
@@ -160,15 +189,17 @@ enum CheckInError: LocalizedError {
         if msg.contains("wrong_code") { self = .wrongCode }
         else if msg.contains("no_open_checkin") { self = .noOpenCheckIn }
         else if msg.contains("not_participant") { self = .notParticipant }
+        else if msg.contains("match_inactive") { self = .matchInactive }
         else { self = .other(msg) }
     }
 
     var errorDescription: String? {
         switch self {
-        case .wrongCode:      return "That's not the code — check with your match."
+        case .wrongCode:      return "That's not their code — ask them to read it out."
+        case .locked:         return "Too many wrong codes for this check-in."
         case .noOpenCheckIn:  return "This check-in has already closed."
         case .notParticipant: return "You're not part of this match."
-        case .noActiveDuo:    return "You need an active duo to check in."
+        case .matchInactive:  return "This match has ended."
         case .other(let m):   return m
         }
     }
@@ -178,10 +209,12 @@ enum CheckInError: LocalizedError {
 
 /// Canonical `check_in` row (supabase/migrations/0001_init.sql).
 /// `arrived` is keyed by duo_id: `{ "<duo_id>": true }`.
+/// `code` is legacy (0007) and NULL on new rows — per-duo codes live in
+/// `check_in_code` (0009) so the secret never rides on this shared row.
 struct CheckInDTO: Codable, Identifiable, Equatable {
     let id: UUID
     let matchId: UUID
-    let code: String
+    let code: String?
     let openedAt: String
     let windowSecs: Int
     let arrived: [String: Bool]

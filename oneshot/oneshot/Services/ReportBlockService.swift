@@ -83,19 +83,11 @@ class ReportBlockService {
         try await report(targetDuoId: other, reason: reason.rawValue, note: note, matchId: matchId)
     }
 
-    /// Resolve (my active duo, the other duo) for a canonical `match` row.
+    /// Resolve (my duo, the other duo) for a canonical `match` row — by
+    /// membership, not active_duo_id: the match may belong to one of my duos
+    /// that isn't active right now (multiple duos, §2).
     private func duos(inMatch matchId: UUID) async throws -> (mine: UUID, other: UUID) {
         let me = try authService.getCurrentUserId()
-
-        struct UserRow: Decodable {
-            let activeDuoId: UUID?
-            enum CodingKeys: String, CodingKey { case activeDuoId = "active_duo_id" }
-        }
-        let users: [UserRow] = try await supabase
-            .from("app_user").select("active_duo_id")
-            .eq("id", value: me.uuidString)
-            .execute().value
-        guard let mine = users.first?.activeDuoId else { throw ReportBlockError.noActiveDuo }
 
         struct MatchRow: Decodable {
             let duoA: UUID
@@ -108,6 +100,15 @@ class ReportBlockService {
             .limit(1)
             .execute().value
         guard let m = matches.first else { throw ReportBlockError.blockFailed("Match not found.") }
+
+        struct DuoRow: Decodable { let id: UUID }
+        let mineRows: [DuoRow] = try await supabase
+            .from("duo_profile").select("id")
+            .in("id", values: [m.duoA.uuidString, m.duoB.uuidString])
+            .or("member_a.eq.\(me.uuidString),member_b.eq.\(me.uuidString)")
+            .limit(1)
+            .execute().value
+        guard let mine = mineRows.first?.id else { throw ReportBlockError.noActiveDuo }
 
         return (mine, m.duoA == mine ? m.duoB : m.duoA)
     }
