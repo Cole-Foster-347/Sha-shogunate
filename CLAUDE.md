@@ -17,9 +17,9 @@ Loop: form a duo → browse other duos → **both members like** a duo → mutua
 
 | Decision | Choice |
 |---|---|
-| Platform | **iOS only**, Swift + SwiftUI, iOS 16+ |
+| Platform | **iOS only**, Swift + SwiftUI, iOS 16+ (note: oneshot.xcodeproj currently sets deployment target 26.1) |
 | Backend | **Supabase** (Postgres, Auth, Realtime, Storage) — no custom server |
-| Existing Xcode code | **Overwrite** toward the architecture in this file |
+| Existing Xcode code | **Overwrite** toward the architecture in this file (the app lives in the reused `oneshot/` project) |
 | Duo control | **Equal** — member_a and member_b have identical rights |
 | Likes | **Both members must like** a target (two-stage: intent → duo_like) |
 | Partner sees | **Pending-likes tray**: "Your partner liked X — confirm or skip" |
@@ -30,38 +30,53 @@ Loop: form a duo → browse other duos → **both members like** a duo → mutua
 | Live updates | **Realtime** subscriptions (chat, match, check_in, like_intent) |
 | Match on leave | **Cancel match; delete duo profile** (draft-save deferred) |
 | Re-pairing | Either ex-member can form a new duo immediately |
-| Auth | **.edu magic link**, enforced by a before-user-created hook |
+| Auth | **Email + password** (Google sign-in wired but disabled until a client ID is set); **.edu enforced** by a before-user-created hook (0003, fixed in 0008) |
 | Push (APNs) | **Stubbed module** — Apple Developer acct pending; wire up later |
 | Moderation | **Trust + report/block** only |
 | Penalty engine | **Deferred** behind penalty_engine flag (tables exist) |
 
 ---
 
-## 3. Repo Layout (target)
+## 3. Repo Layout
 
 ```
 Sha-shogunate/
-├── DuoDating/                    # Xcode project (Swift/SwiftUI)
-│   └── DuoDating/
-│       ├── App/                  # entry, environment, Supabase client init
-│       ├── Auth/                 # magic-link entry, session restore
-│       ├── Onboarding/           # create/join duo, photos, bio, interests
-│       ├── Browse/               # card stack, like, active-duo switcher
+├── oneshot/                      # Xcode project oneshot.xcodeproj, scheme `oneshot`
+│   └── oneshot/                  # app source (file-system synchronized groups:
+│       │                         #   new files under here are built automatically)
+│       ├── DuoDatingApp.swift    # RootView: splash → auth → duo setup → MainTabView
+│       ├── oneshotApp.swift      # @main entry; AppState.swift = app-wide state
+│       ├── Authentication/       # Welcome, Login, SignUp, ForgotPassword
+│       ├── Duo/                  # duo setup (invite code), manage duos/switcher,
+│       │                         #   Edit Duo, weekly reset sheet
+│       ├── Browse/               # card stack, like, report
 │       ├── PendingLikes/         # partner-liked tray (confirm/skip)
-│       ├── Matches/              # match list
-│       ├── Chat/                 # in-app live chat per match
-│       ├── CheckIn/              # code entry, soft window, arrived sync
-│       ├── Profile/              # edit duo, weekly reset, manage duos
-│       ├── Settings/             # notifications, sign out, report/block
-│       ├── Models/               # Codable structs (one per DB table)
-│       ├── Services/             # SupabaseService, RealtimeService,
-│       │                         #   PushService (stub), Analytics, Sentry
-│       └── Shared/               # components, extensions, Constants, Copy
+│       ├── Messaging/            # match list, live chat, meetup spot picker
+│       ├── CheckIn/              # two-code check-in sheet (opened from chat)
+│       ├── ThingsToDo/           # nearby spots (Apple Maps search, on-device)
+│       ├── Settings/             # account: name, sign out, delete account
+│       ├── Main/                 # MainTabView
+│       ├── Services/             # one service per area (Auth, Duo, DuoInvite,
+│       │                         #   Browse, Like, PendingLikes, Match, Chat,
+│       │                         #   CheckIn, DuoPhoto, DuoEdit, ReportBlock,
+│       │                         #   Places, Location), PushService (stub),
+│       │                         #   Analytics (console stub); DTOs live here
+│       ├── Shared/               # components, Copy.swift + Copy+*.swift
+│       └── Config/               # SupabaseConfig (client), Environment.swift
+│                                 #   (gitignored; copy Environment.swift.template)
 ├── supabase/
-│   └── migrations/               # 0001_init … 0004_triggers (source of truth)
-├── SETUP.md                      # one-time setup & how to use this in Claude
+│   ├── migrations/               # 0001–0014 (source of truth, see §5)
+│   └── tests/                    # DB tests (run via scripts/test-db.sh)
+├── scripts/                      # test-db.sh, test-ios.sh
+├── SETUP.md                      # one-time setup, dev project, testing
+├── HANDOFF.md                    # status / demo notes
 └── CLAUDE.md
 ```
+
+Migrations: 0001_init · 0002_rls · 0003_auth_edu_hook · 0004_triggers ·
+0005_duo_invite · 0006_storage_photos · 0007_checkin · 0008_fix_edu_hook_email ·
+0009_checkin_two_codes · 0010_checkin_lock_cooldown · 0011_duo_lifecycle ·
+0012_meetup_spot · 0013_security_hardening · 0014_duo_photos_bucket
 
 ---
 
@@ -72,7 +87,7 @@ Sha-shogunate/
 3. **Both must like.** A like is never duo-level until both members tap it.
 4. **Active-duo scoping.** Browse/like/match always run as app_user.active_duo_id.
 5. **No age gate, no view caps, no paywall UI** in MVP.
-6. **Secrets in env only** — never hardcode keys; load from xcconfig / env.
+6. **Secrets in env only** — never hardcode keys; load from xcconfig / env. Today that is the gitignored `oneshot/oneshot/Config/Environment.swift` (`AppEnvironment`; template: `Environment.swift.template`). The Supabase anon key is public by design — RLS is the protection.
 7. **Signed, expiring URLs** for all Storage photos — never public URLs.
 8. **Schema is owned by supabase/migrations/.** Generate Swift models to match; never invent columns.
 
@@ -88,8 +103,19 @@ The schema lives in supabase/migrations/. Key tables:
 - duo_like (from_duo_id, to_duo_id) — created by trigger when both members agree
 - match (duo_a, duo_b, status: active|cancelled|completed)
 - chat_message (match_id, sender_user_id, body, created_at)
-- check_in (match_id, code, opened_at, window_secs, arrived jsonb, status)
+- check_in (match_id, code, opened_at, window_secs, arrived jsonb, status) — `code` is legacy (NULL on new rows)
+- check_in_code (0009) — one secret code **per duo** per check-in; each duo can read only its own; never on Realtime
+- duo_invite (0005) — short invite code; redeemed via `accept_duo_invite(code)` RPC (0013), which creates the duo
+- match meetup columns (0012) — meetup_name/address/lat/lng (a public venue, never a user's position), set via `set_meetup_spot` RPC
 - report, block, penalty_event, credit, feature_flag, interests
+
+**RPCs (security definer):** `my_duos`, `set_active_duo`, `leave_duo`, `delete_my_account` (0011) · `accept_duo_invite` (0013) · `open_check_in`, `checkin_arrive` (0009/0010) · `set_meetup_spot` (0012).
+
+**Check-in flow (two codes, 0009/0010):** either duo opens a check-in from chat → each duo sees only its own code → you read yours aloud and enter theirs → `checkin_arrive` marks your duo arrived. Window is soft (default 600s). 8 wrong codes → 15-minute cooldown.
+
+**Security hardening (0013):** clients can't insert duos (invite accept only) and may only move a match active → cancelled; duo members may update bio/photos/active_week only; app_user `name` only; blocks enforced server-side both ways (reads, likes, matches; a block ends the match); chat only into active matches; rematch allowed after 7 days because a mutual pair's likes are consumed.
+
+**Storage (0006, 0014):** private `duo-photos` bucket (created by 0014), paths `<duo_id>/<uuid>.jpg`; members write, viewers of active non-blocked duos read; app uses signed URLs (1h).
 
 **Matching flow (triggers, already written):**
 like_intent insert → if both members agree → duo_like → if reverse duo_like exists and no match in last 7 days → match.
@@ -102,7 +128,7 @@ When generating Swift models, **match column names exactly** (snake_case → use
 
 - **SwiftUI + async/await + MVVM.** View + @StateObject ViewModel. No UIKit unless an SDK forces it. No Combine unless already present.
 - **Supabase Swift SDK** for all DB/Auth/Realtime/Storage.
-- **One Codable struct per table** in Models/, names matching DB.
+- **One Codable struct per table**, names matching DB (today these DTOs live beside their service in Services/; there is no Models/ folder).
 - **No hardcoded user-facing strings** — put copy in Shared/Copy.swift.
 - **Error handling:** throws / do-catch; never try!. Surface errors to a toast.
 - **Photos:** compress to ≤ 1 MB JPEG before upload.
@@ -112,7 +138,7 @@ When generating Swift models, **match column names exactly** (snake_case → use
 
 ## 7. Build Order (each step builds on a working prior step)
 
-1. **Supabase client + Auth** — magic link sign-in, session restore, .edu validated server-side. Verify a non-.edu email is rejected.
+1. **Supabase client + Auth** — email + password sign-in, session restore, .edu validated server-side. Verify a non-.edu email is rejected. (Email confirmation is OFF on the dev project pending a real email provider.)
 2. **Models** — generate Codable structs for all tables.
 3. **Duo create/join** — onboarding flow; set as active duo. Support multiple duos + switcher.
 4. **Browse** — fetch active, non-blocked duos (exclude own duos); card stack; like_intent insert.
@@ -146,7 +172,7 @@ Subscribe per-context, unsubscribe on view disappear:
 | Like button | Like |
 | Pending tray | Your partner liked this duo — you in? |
 | Match toast | You matched — say hi? |
-| Check-in prompt | Check in: enter your code 'PINE' within 10 minutes. |
+| Check-in prompt | Check in: read your code 'PINE' to your match, then enter theirs within 10 minutes. |
 | Grace prompt | Your match checked in. Running late? You have 5 more minutes. |
 | Weekly reset | New week — same wing or switching it up? |
 | Leave duo confirm | Leaving ends this duo and its matches. Sure? |
@@ -186,14 +212,17 @@ sponsored spots / payments · premium paywall UI · ID/age verification · Andro
 ## 13. Commands
 
 \`\`\`bash
-# Supabase
-brew install supabase/tap/supabase
-supabase login
-supabase link --project-ref <ref>
-supabase db push                       # apply migrations/
-supabase db reset                      # local: wipe + replay migrations
+# Supabase (CLI via npx on this machine; dev project setup lives in SETUP.md)
+npx supabase login
+npx supabase link --project-ref <ref>
+npx supabase db push                   # apply migrations/
+npx supabase db reset                  # local: wipe + replay migrations
 
-# iOS build check
-xcodebuild -scheme DuoDating \
-  -destination 'platform=iOS Simulator,name=iPhone 15' build
+# iOS build check (needs oneshot/oneshot/Config/Environment.swift)
+cd oneshot && xcodebuild -scheme oneshot \
+  -destination 'generic/platform=iOS Simulator' build
+
+# Tests
+scripts/test-db.sh                     # supabase/tests/
+scripts/test-ios.sh                    # oneshotTests
 \`\`\`

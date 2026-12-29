@@ -1,6 +1,6 @@
 import Foundation
 
-/// Environment configuration template for the OneShot app
+/// Environment configuration template for the Roomeet app
 ///
 /// SETUP INSTRUCTIONS:
 /// 1. Copy this file to Environment.swift in the same directory
@@ -11,7 +11,7 @@ import Foundation
 /// - Supabase: Dashboard → Settings → API
 /// - Google: Google Cloud Console → Credentials
 
-enum Environment {
+enum AppEnvironment {
     // MARK: - Supabase Configuration
 
     /// Your Supabase project URL
