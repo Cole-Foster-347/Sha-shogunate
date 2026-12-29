@@ -13,9 +13,6 @@ class ServiceContainer: ObservableObject {
     // MARK: - Services
 
     let authService: AuthService
-    let photoService: PhotoService
-    let userService: UserService
-    let pairService: PairService
     let duoInviteService: DuoInviteService
     let browseService: BrowseService
     let duoPhotoService: DuoPhotoService
@@ -27,31 +24,27 @@ class ServiceContainer: ObservableObject {
     let checkInService: CheckInService
     let placesService: PlacesService
     let reportBlockService: ReportBlockService
+    let duoService: DuoService
 
     // MARK: - Initialization
 
     private init() {
         // Initialize services in dependency order
         let auth = AuthService()
-        let photo = PhotoService()
-        let user = UserService(authService: auth)
-        let pair = PairService(authService: auth, userService: user)
         let duoInvite = DuoInviteService(authService: auth)
         let browse = BrowseService(authService: auth)
         let duoPhoto = DuoPhotoService(authService: auth)
         let duoEdit = DuoEditService(authService: auth)
         let like = LikeService(authService: auth)
         let pendingLikes = PendingLikesService(authService: auth, browseService: browse)
-        let match = MatchService(authService: auth, userService: user, pairService: pair)
+        let match = MatchService(authService: auth)
         let chat = ChatService(authService: auth)
         let checkIn = CheckInService(authService: auth)
         let places = PlacesService()
         let reportBlock = ReportBlockService(authService: auth)
+        let duo = DuoService(authService: auth, duoPhotoService: duoPhoto)
 
         self.authService = auth
-        self.photoService = photo
-        self.userService = user
-        self.pairService = pair
         self.duoInviteService = duoInvite
         self.browseService = browse
         self.duoPhotoService = duoPhoto
@@ -63,6 +56,7 @@ class ServiceContainer: ObservableObject {
         self.checkInService = checkIn
         self.placesService = places
         self.reportBlockService = reportBlock
+        self.duoService = duo
 
         print("✅ ServiceContainer initialized")
     }

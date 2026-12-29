@@ -1,5 +1,6 @@
 import Foundation
 import Supabase
+import Realtime
 
 /// Pending-likes tray data source (CLAUDE.md §7 step 5, §2 both-must-like).
 ///
@@ -71,5 +72,29 @@ final class PendingLikesService {
             .execute()
             .value
         return duos
+    }
+
+    // MARK: - Realtime (§8: like_intent inserts on the active duo)
+
+    func channel(activeDuoId: UUID) -> RealtimeChannelV2 {
+        supabase.realtimeV2.channel("like_intent:\(activeDuoId.uuidString)")
+    }
+
+    /// Fires on any like_intent insert from my active duo (mine or my partner's).
+    /// Register before subscribing.
+    func intentInserts(on channel: RealtimeChannelV2, activeDuoId: UUID) -> AsyncStream<Void> {
+        let changes = channel.postgresChange(
+            InsertAction.self,
+            schema: "public",
+            table: "like_intent",
+            filter: .eq("from_duo_id", value: activeDuoId.uuidString)
+        )
+        return AsyncStream { continuation in
+            let task = Task {
+                for await _ in changes { continuation.yield(()) }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }

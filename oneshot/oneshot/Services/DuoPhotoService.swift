@@ -73,7 +73,6 @@ final class DuoPhotoService {
             .eq("id", value: duoId.uuidString)
             .execute()
 
-        // TODO(analytics): no §10 event covers a duo photo upload; add one if the taxonomy grows.
         return updated
     }
 

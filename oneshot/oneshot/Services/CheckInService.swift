@@ -32,7 +32,7 @@ class CheckInService {
                 .rpc("open_check_in", params: ["p_match_id": matchId.uuidString])
                 .execute()
                 .value
-            // TODO(analytics): fire checkin_opened (§10) once an analytics SDK is wired.
+            Analytics.track(.checkinOpened, ["match_id": matchId.uuidString])
             return row
         } catch {
             throw CheckInError(from: error)
@@ -88,8 +88,10 @@ class CheckInService {
             throw CheckInError(from: error)
         }
         switch response.result {
-        case "ok", "already_arrived":
-            // TODO(analytics): fire checkin_success (§10) once an analytics SDK is wired.
+        case "ok":
+            Analytics.track(.checkinSuccess, ["match_id": matchId.uuidString])
+            return response.checkIn
+        case "already_arrived":
             return response.checkIn
         case "wrong_code": throw CheckInError.wrongCode
         case "locked":     throw CheckInError.locked

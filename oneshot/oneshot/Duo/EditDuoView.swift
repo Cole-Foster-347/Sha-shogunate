@@ -267,7 +267,6 @@ final class EditDuoViewModel: ObservableObject {
         defer { isSavingBio = false }
         do {
             try await service.updateBio(duoId: duoId, bio: bio)
-            // TODO(analytics): §10 has no duo_edited event — nothing to fire here.
             print("✅ Duo bio saved")
         } catch {
             print("❌ Save bio error: \(error)")

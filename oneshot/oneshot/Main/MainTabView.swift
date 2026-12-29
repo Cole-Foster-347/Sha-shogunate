@@ -16,7 +16,7 @@ struct MainTabView: View {
             switch self {
             case .discover: return "Browse"
             case .matches: return "Matches"
-            case .duo: return "Duo"
+            case .duo: return "Duos"
             case .thingsToDo: return "To Do"
             case .profile: return "Profile"
             }
@@ -54,7 +54,6 @@ struct MainTabView: View {
                     Label(Tab.duo.title, systemImage: Tab.duo.icon)
                 }
                 .tag(Tab.duo)
-                .badge(appState.pendingInvites.count)
 
             ThingsToDoView()
                 .tabItem {
@@ -62,7 +61,7 @@ struct MainTabView: View {
                 }
                 .tag(Tab.thingsToDo)
 
-            ProfileView()
+            AccountView()
                 .tabItem {
                     Label(Tab.profile.title, systemImage: Tab.profile.icon)
                 }
@@ -86,6 +85,20 @@ struct MainTabView: View {
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: appState.matchBanner)
         .sheet(item: $chatMatch) { m in
             NavigationStack { MatchChatView(matchId: m.id) }
+        }
+        // Weekly reset (§9): once per ISO week per duo, until answered or dismissed.
+        .sheet(isPresented: Binding(
+            get: { appState.needsWeeklyReset && appState.matchBanner == nil && chatMatch == nil },
+            set: { if !$0 { appState.dismissWeeklyResetForThisWeek() } }
+        )) {
+            WeeklyResetSheet(
+                onSameWing: { Task { await appState.confirmSameWing() } },
+                onSwitch: {
+                    appState.dismissWeeklyResetForThisWeek()
+                    selectedTab = .duo
+                }
+            )
+            .presentationDetents([.medium])
         }
     }
 }

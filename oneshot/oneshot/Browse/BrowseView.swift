@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Realtime
 
 // MARK: - View Model
 
@@ -52,8 +53,7 @@ final class BrowseViewModel: ObservableObject {
             activeDuoId = try await service.currentActiveDuoId()
             duos = try await service.fetchBrowseableDuos()
             currentIndex = 0
-            // TODO(analytics): fire profile_view (§10) for the first shown card once an
-            // analytics SDK is wired (none is integrated yet).
+            trackTopCardView()
         } catch {
             print("❌ Browse load error: \(error)")
             errorMessage = error.localizedDescription
@@ -79,7 +79,13 @@ final class BrowseViewModel: ObservableObject {
     func advance() {
         guard currentIndex < duos.count else { return }
         currentIndex += 1
-        // TODO(analytics): fire profile_view (§10) for the newly shown card.
+        trackTopCardView()
+    }
+
+    /// §10 profile_view — once per card as it becomes the top of the stack.
+    private func trackTopCardView() {
+        guard let duo = currentDuo else { return }
+        Analytics.track(.profileView, ["duo_id": duo.id.uuidString])
     }
 
     /// Report a duo (trust & safety, §2). Files a `report` row; the card stays visible.
@@ -98,6 +104,7 @@ final class BrowseViewModel: ObservableObject {
 // MARK: - Browse View
 
 struct BrowseView: View {
+    @EnvironmentObject var appState: AppState
     @StateObject private var vm: BrowseViewModel
     @StateObject private var pendingVM: PendingLikesViewModel
     @State private var showPending = false
@@ -133,8 +140,9 @@ struct BrowseView: View {
             .navigationTitle("Browse")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Active-duo switcher (§2): which duo you browse / like / match as.
                 ToolbarItem(placement: .topBarLeading) {
-                    Image(systemName: "person.2.fill").foregroundStyle(.uchicagoMaroon.gradient)
+                    ActiveDuoSwitcher()
                 }
                 // Pending-likes tray entry point + count badge (§7 step 5).
                 ToolbarItem(placement: .topBarTrailing) {
@@ -153,12 +161,33 @@ struct BrowseView: View {
                     }
                 }
             }
-            .task { await vm.load(); await pendingVM.load() }
+            // Re-runs whenever the active duo changes (§4.4 active-duo scoping).
+            .task(id: appState.currentDuo?.id) {
+                await vm.load()
+                await pendingVM.load()
+                await listenForPartnerLikes()
+            }
             .refreshable { await vm.load(); await pendingVM.load() }
             .sheet(isPresented: $showPending, onDismiss: { Task { await pendingVM.load() } }) {
                 PendingLikesView(vm: pendingVM)
             }
         }
+    }
+}
+
+extension BrowseView {
+    /// Live pending-likes badge (§8): refresh the tray when my partner likes a duo.
+    /// Lives inside the `.task(id:)` above, so it's cancelled on disappear / duo switch.
+    fileprivate func listenForPartnerLikes() async {
+        guard let duoId = appState.currentDuo?.id else { return }
+        let service = ServiceContainer.shared.pendingLikesService
+        let channel = service.channel(activeDuoId: duoId)
+        let stream = service.intentInserts(on: channel, activeDuoId: duoId)
+        await channel.subscribe()
+        for await _ in stream {
+            await pendingVM.load()
+        }
+        await channel.unsubscribe()
     }
 }
 
@@ -285,7 +314,7 @@ struct BrowseDuoCard: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     // CLAUDE.md §9 browse line
-                    Text("IRL > DMs")
+                    Text(Copy.browseLine)
                         .font(.caption.bold())
                         .foregroundColor(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
@@ -304,9 +333,6 @@ struct BrowseDuoCard: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipShape(RoundedRectangle(cornerRadius: 24))
             .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
-        }
-        .onAppear {
-            // TODO(analytics): fire profile_view (§10) for this duo once analytics exists.
         }
         .task(id: duo.id) {
             await resolvePhotos()
@@ -378,10 +404,9 @@ struct BrowseDuoCard: View {
 
 struct BrowseEmptyView: View {
     var body: some View {
-        // TODO(copy): no §9 line fits an empty browse stack; placeholder copy for now.
         BrowseMessageView(systemImage: "checkmark.circle",
-                          title: "You're all caught up",
-                          subtitle: "No more duos to show right now. Check back soon.")
+                          title: Copy.Browse.emptyTitle,
+                          subtitle: Copy.Browse.emptySubtitle)
     }
 }
 

@@ -59,7 +59,6 @@ final class PendingLikesViewModel: ObservableObject {
         do {
             _ = try await likeService.like(fromDuoId: from, targetDuoId: duo.id)
             pending.removeAll { $0.id == duo.id }
-            // TODO(analytics): fire like_intent_sent (§10) once an analytics SDK is wired.
         } catch {
             print("❌ Confirm pending-like error: \(error)")
             errorMessage = error.localizedDescription

@@ -48,8 +48,10 @@ class LikeService {
                     actorUserId: me.uuidString
                 ))
                 .execute()
-            // TODO(analytics): fire like_intent_sent (§10) once an analytics SDK is wired.
+            Analytics.track(.likeIntentSent, ["from_duo_id": fromDuoId.uuidString,
+                                              "target_duo_id": targetDuoId.uuidString])
             print("✅ like_intent: \(fromDuoId) -> \(targetDuoId) by \(me)")
+            await reportDuoLikeIfFormed(fromDuoId: fromDuoId, targetDuoId: targetDuoId)
             return true
         } catch {
             // unique(from_duo_id, target_duo_id, actor_user_id) -> 23505 on a duplicate tap.
@@ -59,6 +61,25 @@ class LikeService {
                 return false
             }
             throw LikeError.likeFailed(error.localizedDescription)
+        }
+    }
+}
+
+extension LikeService {
+    /// If my like was the second one, the trigger (0004) just promoted it to a duo_like.
+    /// duo_like is readable by members of either side (RLS), so we can check and fire
+    /// `duo_like_formed` exactly once — from the phone whose tap completed the pair.
+    fileprivate func reportDuoLikeIfFormed(fromDuoId: UUID, targetDuoId: UUID) async {
+        struct Row: Decodable { let id: UUID }
+        let rows: [Row]? = try? await SupabaseConfig.shared.client
+            .from("duo_like").select("id")
+            .eq("from_duo_id", value: fromDuoId.uuidString)
+            .eq("to_duo_id", value: targetDuoId.uuidString)
+            .limit(1)
+            .execute().value
+        if rows?.isEmpty == false {
+            Analytics.track(.duoLikeFormed, ["from_duo_id": fromDuoId.uuidString,
+                                             "to_duo_id": targetDuoId.uuidString])
         }
     }
 }

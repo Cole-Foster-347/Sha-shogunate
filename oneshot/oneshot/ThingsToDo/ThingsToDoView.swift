@@ -4,6 +4,8 @@ struct ThingsToDoView: View {
     @EnvironmentObject var appState: AppState
     @ObservedObject var placesService = ServiceContainer.shared.placesService
     @State private var selectedCategory: PlaceCategory = .cheapEats
+    /// Launch campus. Per-user location was a OneShot field with no canonical column.
+    private let location: UserLocation = .chicago
 
     var body: some View {
         NavigationView {
@@ -12,7 +14,7 @@ struct ThingsToDoView: View {
                 HStack {
                     Image(systemName: "location.fill")
                         .foregroundColor(.blue)
-                    Text(appState.currentUser?.location.searchLocation ?? "London")
+                    Text(location.searchLocation)
                         .font(.subheadline)
                         .fontWeight(.medium)
                     Spacer()
@@ -78,7 +80,7 @@ struct ThingsToDoView: View {
                         .refreshable {
                             await placesService.fetchPlaces(
                                 category: selectedCategory,
-                                location: appState.currentUser?.location ?? .london
+                                location: location
                             )
                         }
                     }
@@ -100,7 +102,7 @@ struct ThingsToDoView: View {
         Task {
             await placesService.fetchPlaces(
                 category: category,
-                location: appState.currentUser?.location ?? .london
+                location: location
             )
         }
     }

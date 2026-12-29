@@ -5,20 +5,37 @@ import Realtime
 
 // MARK: - Matches list
 
+/// A match plus the other duo's profile, for the list row.
+struct MatchRowData: Identifiable, Equatable {
+    let match: DuoMatchDTO
+    let otherDuo: DuoProfileDTO?
+    var id: UUID { match.id }
+    static func == (l: MatchRowData, r: MatchRowData) -> Bool { l.match == r.match }
+}
+
 @MainActor
 final class MatchListViewModel: ObservableObject {
-    @Published var matches: [DuoMatchDTO] = []
+    @Published var rows: [MatchRowData] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
 
     private let matchService: MatchService
     init(matchService: MatchService) { self.matchService = matchService }
 
-    func load() async {
-        isLoading = true
+    /// Active matches for the ACTIVE duo (§4.4), each with the other duo resolved.
+    func load(activeDuoId: UUID?) async {
+        guard let activeDuoId else { rows = []; return }
+        if rows.isEmpty { isLoading = true }
         errorMessage = nil
-        do { matches = try await matchService.fetchActiveMatches() }
-        catch {
+        do {
+            let matches = try await matchService.fetchActiveMatches()
+            var out: [MatchRowData] = []
+            for m in matches {
+                let otherId = m.duoA == activeDuoId ? m.duoB : m.duoA
+                out.append(MatchRowData(match: m, otherDuo: try? await matchService.fetchDuo(id: otherId)))
+            }
+            rows = out
+        } catch {
             print("❌ Matches load error: \(error)")
             errorMessage = error.localizedDescription
         }
@@ -27,33 +44,33 @@ final class MatchListViewModel: ObservableObject {
 }
 
 struct MatchListView: View {
+    @EnvironmentObject var appState: AppState
     @StateObject private var vm = MatchListViewModel(matchService: ServiceContainer.shared.matchService)
+
+    private struct ReloadKey: Equatable { let duo: UUID?; let version: Int }
 
     var body: some View {
         NavigationStack {
             Group {
                 if vm.isLoading {
                     ProgressView()
-                } else if vm.matches.isEmpty {
+                } else if vm.rows.isEmpty {
                     BrowseMessageView(systemImage: "heart.slash",
-                                      title: "No matches yet",
-                                      subtitle: "When two duos like each other, they'll show up here.")
+                                      title: Copy.Matches.emptyTitle,
+                                      subtitle: Copy.Matches.emptySubtitle)
                 } else {
-                    List(vm.matches) { match in
+                    List(vm.rows) { row in
                         NavigationLink {
-                            MatchChatView(matchId: match.id)
+                            MatchChatView(matchId: row.id)
                         } label: {
                             HStack(spacing: 14) {
-                                Image(systemName: "person.2.fill")
-                                    .foregroundStyle(.uchicagoMaroon.gradient)
-                                    .frame(width: 40, height: 40)
-                                    .background(Color(.secondarySystemBackground))
-                                    .clipShape(Circle())
+                                DuoPhotoThumb(photoRef: row.otherDuo?.photos.first)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    // CLAUDE.md §9 match copy
-                                    Text("You matched — say hi?").font(.headline)
-                                    Text("Tap to open the chat")
+                                    Text(Copy.matchToast).font(.headline)
+                                    Text((row.otherDuo?.bio?.isEmpty == false ? row.otherDuo?.bio : nil)
+                                         ?? Copy.Matches.openChat)
                                         .font(.subheadline).foregroundStyle(.secondary)
+                                        .lineLimit(1)
                                 }
                             }
                             .padding(.vertical, 4)
@@ -62,9 +79,15 @@ struct MatchListView: View {
                     .listStyle(.plain)
                 }
             }
-            .navigationTitle("Matches")
-            .task { await vm.load() }
-            .refreshable { await vm.load() }
+            .navigationTitle(Copy.Matches.title)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { ActiveDuoSwitcher() }
+            }
+            // Reload on active-duo switch and on every live match insert.
+            .task(id: ReloadKey(duo: appState.currentDuo?.id, version: appState.matchesVersion)) {
+                await vm.load(activeDuoId: appState.currentDuo?.id)
+            }
+            .refreshable { await vm.load(activeDuoId: appState.currentDuo?.id) }
         }
     }
 }

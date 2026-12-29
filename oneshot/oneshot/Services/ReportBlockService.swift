@@ -44,7 +44,7 @@ class ReportBlockService {
                     blockedDuoId: blockedDuoId.uuidString
                 ))
                 .execute()
-            // TODO(analytics): fire block_set (§10) once an analytics SDK is wired.
+            Analytics.track(.blockSet, ["blocked_duo_id": blockedDuoId.uuidString])
             print("✅ block: \(blockerDuoId) -> \(blockedDuoId)")
             return true
         } catch {
@@ -148,7 +148,7 @@ class ReportBlockService {
                     note: note
                 ))
                 .execute()
-            // TODO(analytics): fire report_sent (§10) once an analytics SDK is wired.
+            Analytics.track(.reportSent, ["target_duo_id": targetDuoId.uuidString, "reason": reason])
             print("✅ report: \(me) -> \(targetDuoId) (\(reason))")
         } catch {
             throw ReportBlockError.reportFailed(error.localizedDescription)

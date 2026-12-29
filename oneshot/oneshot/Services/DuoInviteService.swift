@@ -162,7 +162,7 @@ class DuoInviteService {
         // 4. Set B's own active duo (RLS: app_user_self_update permits id = auth.uid()).
         try await setOwnActiveDuo(userId: accepter, duoId: duo.id)
 
-        // TODO(analytics): fire PostHog `duo_created` (CLAUDE.md §10) once an analytics SDK exists.
+        Analytics.track(.duoCreated, ["duo_id": duo.id.uuidString])
         print("✅ Invite \(normalized) accepted; duo_profile \(duo.id) created; B active duo set")
         return duo
     }

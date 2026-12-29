@@ -52,6 +52,8 @@ class BrowseService {
     ///   AND member_a <> :me AND member_b <> :me     -- exclude duos I'm a member of (incl. my own)
     ///   AND id <> :myActiveDuoId                     -- belt-and-suspenders own-duo exclusion
     ///   AND id NOT IN (SELECT blocked_duo_id FROM block WHERE blocker_duo_id = :myActiveDuoId)
+    ///   AND id NOT IN (targets I already liked as this duo)
+    ///   AND id NOT IN (duos this duo has an active match with)
     func fetchBrowseableDuos() async throws -> [DuoProfileDTO] {
         let me = try authService.getCurrentUserId()
         let activeDuoId = try await currentActiveDuoId()
@@ -70,6 +72,35 @@ class BrowseService {
                 .execute()
                 .value
             blockedIds = blocks.map { $0.blockedDuoId.uuidString }
+
+            // Targets I've already liked as this duo (my own like_intent rows).
+            struct IntentRow: Decodable {
+                let targetDuoId: UUID
+                enum CodingKeys: String, CodingKey { case targetDuoId = "target_duo_id" }
+            }
+            let liked: [IntentRow] = try await supabase
+                .from("like_intent")
+                .select("target_duo_id")
+                .eq("from_duo_id", value: activeDuoId.uuidString)
+                .eq("actor_user_id", value: me.uuidString)
+                .execute()
+                .value
+            blockedIds += liked.map { $0.targetDuoId.uuidString }
+
+            // Duos this duo already has an active match with.
+            struct MatchRow: Decodable {
+                let duoA: UUID
+                let duoB: UUID
+                enum CodingKeys: String, CodingKey { case duoA = "duo_a"; case duoB = "duo_b" }
+            }
+            let matched: [MatchRow] = try await supabase
+                .from("match")
+                .select("duo_a, duo_b")
+                .eq("status", value: "active")
+                .or("duo_a.eq.\(activeDuoId.uuidString),duo_b.eq.\(activeDuoId.uuidString)")
+                .execute()
+                .value
+            blockedIds += matched.map { ($0.duoA == activeDuoId ? $0.duoB : $0.duoA).uuidString }
         }
 
         var query = supabase
@@ -82,6 +113,7 @@ class BrowseService {
         if let activeDuoId {
             query = query.neq("id", value: activeDuoId.uuidString)
         }
+        blockedIds = Array(Set(blockedIds))
         if !blockedIds.isEmpty {
             // id NOT IN (blocked) — PostgREST: id=not.in.(uuid,uuid,...)
             query = query.not("id", operator: .in, value: "(\(blockedIds.joined(separator: ",")))")

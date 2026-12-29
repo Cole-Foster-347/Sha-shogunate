@@ -174,3 +174,23 @@ private struct LegacyGooglePlace: Codable {
         )
     }
 }
+
+// MARK: - Campus location (Things To Do search area)
+enum UserLocation: String, Codable, CaseIterable {
+    case london = "london"
+    case chicago = "chicago"
+
+    var displayName: String {
+        switch self {
+        case .london: return "London"
+        case .chicago: return "Chicago"
+        }
+    }
+
+    var searchLocation: String {
+        switch self {
+        case .london: return "Spitalfields, London"
+        case .chicago: return "University of Chicago, Chicago"
+        }
+    }
+}

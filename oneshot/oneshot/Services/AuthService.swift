@@ -69,7 +69,7 @@ class AuthService: ObservableObject {
     func signUp(email: String, password: String) async throws -> Session {
         do {
             let response = try await supabase.auth.signUp(
-                email: email,
+                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
                 password: password
             )
 
@@ -101,7 +101,7 @@ class AuthService: ObservableObject {
     func signIn(email: String, password: String) async throws -> Session {
         do {
             let session = try await supabase.auth.signIn(
-                email: email,
+                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
                 password: password
             )
 
@@ -212,32 +212,6 @@ class AuthService: ObservableObject {
 
     // MARK: - Account Management
 
-    /// Delete the current user's account
-    func deleteAccount() async throws {
-        guard isAuthenticated else {
-            throw AuthError.notAuthenticated
-        }
-
-        do {
-            // Delete user data first (cascade will handle related records)
-            if let userId = currentUserId {
-                try await supabase
-                    .from("users")
-                    .delete()
-                    .eq("id", value: userId.uuidString)
-                    .execute()
-            }
-
-            // Sign out
-            try await signOut()
-
-            print("✅ Account deleted successfully")
-        } catch {
-            print("❌ Account deletion error: \(error)")
-            throw AuthError.accountDeletionFailed(error.localizedDescription)
-        }
-    }
-
     // MARK: - Email Verification
 
     /// Resend verification email
@@ -325,6 +299,9 @@ enum AuthError: LocalizedError {
 extension AuthService {
     /// Validate email format
     func isValidEmail(_ email: String) -> Bool {
+        // Keyboard suggestions / AutoFill often append a space; don't let that
+        // fail validation (and silently disable the sign-in button).
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let emailRegex = "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}"
         let emailPredicate = NSPredicate(format:"SELF MATCHES %@", emailRegex)
         return emailPredicate.evaluate(with: email)

@@ -47,7 +47,7 @@ class ChatService {
             .single()
             .execute()
             .value
-        // TODO(analytics): fire chat_message_sent (§10) once an analytics SDK is wired.
+        Analytics.track(.chatMessageSent, ["match_id": matchId.uuidString])
         return msg
     }
 
