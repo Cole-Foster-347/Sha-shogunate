@@ -63,9 +63,10 @@ struct MatchBannerView: View {
         }
         // swipe up to dismiss
         .gesture(DragGesture().onEnded { if $0.translation.height < -30 { onDismiss() } })
-        // auto-dismiss after ~5s
-        .task {
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+        // auto-dismiss after ~5s — keyed to the match so a newer banner gets its own 5s
+        .task(id: data.matchId) {
+            // Cancelled (replaced/dismissed) → don't dismiss whatever banner is up now.
+            guard (try? await Task.sleep(nanoseconds: 5_000_000_000)) != nil else { return }
             onDismiss()
         }
     }

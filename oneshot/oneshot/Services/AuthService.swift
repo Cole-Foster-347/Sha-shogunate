@@ -14,6 +14,7 @@ class AuthService: ObservableObject {
     @Published var currentUserId: UUID?
 
     private let supabase = SupabaseConfig.shared.client
+    private var authListenerTask: Task<Void, Never>?
 
     // MARK: - Initialization
 
@@ -21,6 +22,44 @@ class AuthService: ObservableObject {
         Task {
             await checkSession()
         }
+        startAuthStateListener()
+    }
+
+    // MARK: - Auth state listener
+
+    /// Mirror server-driven auth changes locally. Most importantly `.signedOut`
+    /// (revoked/expired refresh token, deleted account, sign-out elsewhere) must
+    /// return the UI to Welcome instead of leaving a dead "signed in" shell.
+    private func startAuthStateListener() {
+        let changes = supabase.auth.authStateChanges
+        authListenerTask = Task { [weak self] in
+            for await (event, session) in changes {
+                guard let self else { return }
+                self.handleAuthEvent(event, session: session)
+            }
+        }
+    }
+
+    private func handleAuthEvent(_ event: AuthChangeEvent, session: Session?) {
+        switch event {
+        case .signedOut, .userDeleted:
+            if isAuthenticated { print("ℹ️ Auth state: \(event.rawValue) — clearing local session") }
+            clearLocalAuthState()
+        case .signedIn, .tokenRefreshed, .userUpdated:
+            guard let session else { return }
+            currentSession = session
+            currentUserId = session.user.id
+            if !isAuthenticated { isAuthenticated = true }
+        default:
+            // .initialSession is handled by checkSession() (which also checks expiry).
+            break
+        }
+    }
+
+    private func clearLocalAuthState() {
+        currentSession = nil
+        currentUserId = nil
+        if isAuthenticated { isAuthenticated = false }
     }
 
     // MARK: - Session Management
@@ -194,18 +233,16 @@ class AuthService: ObservableObject {
 
     // MARK: - Sign Out
 
-    /// Sign out the current user
+    /// Sign out the current user. Local auth state is ALWAYS cleared: the SDK removes
+    /// the stored session before calling the server, so an offline/server failure
+    /// still leaves the device signed out — the error is only rethrown for logging.
     func signOut() async throws {
+        defer { clearLocalAuthState() }
         do {
             try await supabase.auth.signOut()
-
-            self.currentSession = nil
-            self.isAuthenticated = false
-            self.currentUserId = nil
-
             print("✅ User signed out")
         } catch {
-            print("❌ Sign out error: \(error)")
+            print("❌ Sign out error (local session cleared anyway): \(error)")
             throw AuthError.signOutFailed(error.localizedDescription)
         }
     }
