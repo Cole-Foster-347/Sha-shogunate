@@ -24,10 +24,10 @@ struct LoginView: View {
                         .font(.system(size: 60))
                         .foregroundStyle(.uchicagoMaroon.gradient)
 
-                    Text("Welcome Back")
+                    Text(Copy.Auth.Login.title)
                         .font(.title.bold())
 
-                    Text("Sign in to continue")
+                    Text(Copy.Auth.Login.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -37,11 +37,11 @@ struct LoginView: View {
                 VStack(spacing: 16) {
                     // Email field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Email")
+                        Text(Copy.Auth.email)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
-                        TextField("email@example.com", text: $email)
+                        TextField(Copy.Auth.emailPlaceholder, text: $email)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -60,16 +60,16 @@ struct LoginView: View {
 
                     // Password field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Password")
+                        Text(Copy.Auth.password)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
                         HStack {
                             if showPassword {
-                                TextField("Password", text: $password)
+                                TextField(Copy.Auth.password, text: $password)
                                     .textContentType(.password)
                             } else {
-                                SecureField("Password", text: $password)
+                                SecureField(Copy.Auth.password, text: $password)
                                     .textContentType(.password)
                             }
 
@@ -89,7 +89,7 @@ struct LoginView: View {
                     Button {
                         showForgotPassword = true
                     } label: {
-                        Text("Forgot Password?")
+                        Text(Copy.Auth.Login.forgotPassword)
                             .font(.subheadline)
                             .foregroundStyle(.uchicagoMaroon)
                     }
@@ -118,7 +118,7 @@ struct LoginView: View {
                             .frame(maxWidth: .infinity)
                             .padding()
                     } else {
-                        Text("Sign In")
+                        Text(Copy.Auth.signIn)
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding()
@@ -139,7 +139,7 @@ struct LoginView: View {
                         Rectangle()
                             .fill(Color(.systemGray4))
                             .frame(height: 1)
-                        Text("OR")
+                        Text(Copy.Auth.or)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Rectangle()
@@ -158,7 +158,7 @@ struct LoginView: View {
                         HStack {
                             Image(systemName: "globe")
                                 .font(.title3)
-                            Text("Continue with Google")
+                            Text(Copy.Auth.continueWithGoogle)
                                 .font(.headline)
                         }
                         .frame(maxWidth: .infinity)

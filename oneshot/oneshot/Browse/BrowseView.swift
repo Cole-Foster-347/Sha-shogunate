@@ -176,7 +176,7 @@ struct BrowseView: View {
                     BrowseCardStack(vm: vm)
                 }
             }
-            .navigationTitle("Browse")
+            .navigationTitle(Copy.Browse.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Active-duo switcher (§2): which duo you browse / like / match as.
@@ -486,7 +486,7 @@ struct BrowseDuoCard: View {
     /// Report overflow menu shown on the top card (App Store Guideline 1.2 content flagging).
     private func safetyMenu(onReport: @escaping () -> Void) -> some View {
         Menu {
-            Button { onReport() } label: { Label("Report", systemImage: "flag") }
+            Button { onReport() } label: { Label(Copy.Browse.report, systemImage: "flag") }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 18, weight: .bold))

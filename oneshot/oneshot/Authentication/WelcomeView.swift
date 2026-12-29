@@ -27,12 +27,12 @@ struct WelcomeView: View {
                         .padding(.bottom, 8)
 
                     // App name
-                    Text("Roomeet")
+                    Text(Copy.appName)
                         .font(.system(size: 48, weight: .bold, design: .rounded))
                         .foregroundStyle(.uchicagoMaroon)
 
                     // Tagline
-                    Text("Meet as a pair. 45 minutes. Zero pressure.")
+                    Text(Copy.tagline)
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -46,7 +46,7 @@ struct WelcomeView: View {
                         Button {
                             showSignUp = true
                         } label: {
-                            Label("Create Account", systemImage: "person.badge.plus")
+                            Label(Copy.Auth.createAccount, systemImage: "person.badge.plus")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding()
@@ -59,7 +59,7 @@ struct WelcomeView: View {
                         Button {
                             showLogin = true
                         } label: {
-                            Label("Sign In", systemImage: "arrow.right.circle")
+                            Label(Copy.Auth.signIn, systemImage: "arrow.right.circle")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding()

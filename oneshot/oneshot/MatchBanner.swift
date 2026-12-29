@@ -32,12 +32,12 @@ struct MatchBannerView: View {
             }
             .frame(height: 72)
 
-            Text("You matched — say hi?")   // CLAUDE.md §9 exact
+            Text(Copy.matchToast)   // CLAUDE.md §9 exact
                 .font(.headline)
                 .foregroundColor(.white)
 
             Button(action: onSayHi) {
-                Text("Say hi")
+                Text(Copy.MatchBanner.sayHi)
                     .fontWeight(.semibold)
                     .padding(.horizontal, 26).padding(.vertical, 9)
                     .background(Color.white)

@@ -22,10 +22,10 @@ struct ForgotPasswordView: View {
 
                     // Header
                     VStack(spacing: 8) {
-                        Text("Reset Password")
+                        Text(Copy.Auth.ForgotPassword.title)
                             .font(.title.bold())
 
-                        Text("Enter your email and we'll send you a link to reset your password")
+                        Text(Copy.Auth.ForgotPassword.subtitle)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -34,11 +34,11 @@ struct ForgotPasswordView: View {
 
                     // Email field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Email")
+                        Text(Copy.Auth.email)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
-                        TextField("email@example.com", text: $email)
+                        TextField(Copy.Auth.emailPlaceholder, text: $email)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -48,7 +48,7 @@ struct ForgotPasswordView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
 
                         if !email.isEmpty && !authService.isValidEmail(email) {
-                            Text("Please enter a valid email")
+                            Text(Copy.Auth.invalidEmail)
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }
@@ -77,7 +77,7 @@ struct ForgotPasswordView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding()
                         } else {
-                            Text("Send Reset Link")
+                            Text(Copy.Auth.ForgotPassword.sendLink)
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding()
@@ -96,17 +96,17 @@ struct ForgotPasswordView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button(Copy.Auth.cancel) {
                         dismiss()
                     }
                 }
             }
-            .alert("Check Your Email", isPresented: $showSuccess) {
-                Button("OK") {
+            .alert(Copy.Auth.checkEmailTitle, isPresented: $showSuccess) {
+                Button(Copy.Auth.ok) {
                     dismiss()
                 }
             } message: {
-                Text("If an account exists with that email, we've sent you a password reset link. Please check your inbox.")
+                Text(Copy.Auth.ForgotPassword.sentMessage)
             }
         }
     }

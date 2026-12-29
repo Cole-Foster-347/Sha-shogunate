@@ -10,7 +10,7 @@ enum Copy {
     static let likeButton = "Like"
     static let pendingTray = "Your partner liked this duo — you in?"
     static let matchToast = "You matched — say hi?"
-    static let checkInPrompt = "Check in: enter your code 'PINE' within 10 minutes."
+    static let checkInPrompt = "Check in: read your code 'PINE' to your match, then enter theirs within 10 minutes."
     static let gracePrompt = "Your match checked in. Running late? You have 5 more minutes."
     static let weeklyReset = "New week — same wing or switching it up?"
     static let leaveDuoConfirm = "Leaving ends this duo and its matches. Sure?"

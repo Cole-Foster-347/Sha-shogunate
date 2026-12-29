@@ -321,7 +321,7 @@ struct MatchChatView: View {
                     .padding()
             } else {
                 HStack(spacing: 10) {
-                    TextField("Message", text: $vm.draft, axis: .vertical)
+                    TextField(Copy.Chat.messagePlaceholder, text: $vm.draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(1...4)
                     Button {
@@ -336,7 +336,7 @@ struct MatchChatView: View {
                 .padding()
             }
         }
-        .navigationTitle("Chat")
+        .navigationTitle(Copy.Chat.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // Check-in is chat-triggered (§7 step 8): you agree a time in chat, then open the code.
@@ -349,9 +349,9 @@ struct MatchChatView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { showReportReasons = true } label: { Label("Report", systemImage: "flag") }
+                    Button { showReportReasons = true } label: { Label(Copy.Chat.report, systemImage: "flag") }
                     Button(role: .destructive) { showBlockStep1 = true } label: {
-                        Label("Block", systemImage: "hand.raised")
+                        Label(Copy.Chat.block, systemImage: "hand.raised")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -359,34 +359,34 @@ struct MatchChatView: View {
             }
         }
         // Step 1: initial block confirmation.
-        .confirmationDialog("Block this duo?",
+        .confirmationDialog(Copy.Chat.blockTitle,
                             isPresented: $showBlockStep1, titleVisibility: .visible) {
-            Button("Block", role: .destructive) { showBlockStep2 = true }
-            Button("Cancel", role: .cancel) {}
+            Button(Copy.Chat.block, role: .destructive) { showBlockStep2 = true }
+            Button(Copy.Chat.cancel, role: .cancel) {}
         } message: {
-            Text("This also ends your match and closes this chat.")
+            Text(Copy.Chat.blockMessage)
         }
         // Step 2: "are you sure" — the second confirmation.
-        .alert("Are you sure?", isPresented: $showBlockStep2) {
-            Button("Block", role: .destructive) { Task { await vm.block() } }
-            Button("Cancel", role: .cancel) {}
+        .alert(Copy.Chat.blockConfirmTitle, isPresented: $showBlockStep2) {
+            Button(Copy.Chat.block, role: .destructive) { Task { await vm.block() } }
+            Button(Copy.Chat.cancel, role: .cancel) {}
         } message: {
-            Text("Blocking is permanent — you won't be able to match or chat with this duo again.")
+            Text(Copy.Chat.blockConfirmMessage)
         }
         // Report reason picker.
-        .confirmationDialog("Report this duo",
+        .confirmationDialog(Copy.Chat.reportTitle,
                             isPresented: $showReportReasons, titleVisibility: .visible) {
             ForEach(ReportReason.allCases) { reason in
                 Button(reason.rawValue) {
                     Task { if await vm.report(reason: reason) { showReportSent = true } }
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(Copy.Chat.cancel, role: .cancel) {}
         }
-        .alert("Report sent", isPresented: $showReportSent) {
-            Button("OK", role: .cancel) {}
+        .alert(Copy.Chat.reportSentTitle, isPresented: $showReportSent) {
+            Button(Copy.Chat.ok, role: .cancel) {}
         } message: {
-            Text("Thanks — our team will take a look. Block this duo too if you'd like to end the match.")
+            Text(Copy.Chat.reportSentMessage)
         }
         // Chat-triggered check-in sheet.
         .sheet(isPresented: $showCheckIn) {

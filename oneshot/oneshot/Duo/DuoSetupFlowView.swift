@@ -34,7 +34,7 @@ struct DuoSetupFlowView: View {
                 Image(systemName: "person.2.fill")
                     .font(.system(size: 60))
                     .foregroundStyle(.uchicagoMaroon.gradient)
-                Text("Find Your Duo")
+                Text(Copy.DuoSetup.title)
                     .font(.largeTitle.bold())
                 Text(Copy.tagline)
                     .multilineTextAlignment(.center)
@@ -51,14 +51,14 @@ struct DuoSetupFlowView: View {
                         if appState.activeInviteCode != nil { mode = .create }
                     }
                 } label: {
-                    Label("Create a duo", systemImage: "plus.circle.fill")
+                    Label(Copy.DuoSetup.create, systemImage: "plus.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding()
                         .background(.uchicagoMaroon.gradient).foregroundColor(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
 
                 Button { mode = .join } label: {
-                    Label("Join with a code", systemImage: "arrow.right.circle.fill")
+                    Label(Copy.DuoSetup.join, systemImage: "arrow.right.circle.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding()
                         .background(Color(.secondarySystemBackground))
                         .foregroundColor(.uchicagoMaroon)
@@ -75,7 +75,7 @@ struct DuoSetupFlowView: View {
     private var createView: some View {
         VStack(spacing: 28) {
             Spacer()
-            Text("Share this code with your duo partner")
+            Text(Copy.DuoSetup.shareCode)
                 .font(.headline).multilineTextAlignment(.center)
 
             Text(appState.activeInviteCode ?? "…")
@@ -84,7 +84,7 @@ struct DuoSetupFlowView: View {
                 .background(Color(.secondarySystemBackground))
                 .clipShape(RoundedRectangle(cornerRadius: 16))
 
-            Text("They enter it on their phone to form your duo. Tap Continue once they've accepted.")
+            Text(Copy.DuoSetup.shareCodeHint)
                 .font(.subheadline).multilineTextAlignment(.center)
                 .foregroundStyle(.secondary).padding(.horizontal, 32)
 
@@ -100,7 +100,7 @@ struct DuoSetupFlowView: View {
             } label: {
                 Group {
                     if appState.isLoading { ProgressView().tint(.white) }
-                    else { Text("Continue") }
+                    else { Text(Copy.DuoSetup.continueAction) }
                 }
                 .font(.headline).frame(maxWidth: .infinity).padding()
                 .background(.uchicagoMaroon.gradient).foregroundColor(.white)
@@ -110,7 +110,7 @@ struct DuoSetupFlowView: View {
             .padding(.horizontal, 24)
 
             Button { mode = .choose; appState.cancelInviteFlow() } label: {
-                Text("Back").font(.subheadline).foregroundColor(.secondary)
+                Text(Copy.DuoSetup.back).font(.subheadline).foregroundColor(.secondary)
             }
             .padding(.bottom, 24)
         }
@@ -121,10 +121,10 @@ struct DuoSetupFlowView: View {
     private var joinView: some View {
         VStack(spacing: 28) {
             Spacer()
-            Text("Enter your partner's code")
+            Text(Copy.DuoSetup.enterCode)
                 .font(.headline)
 
-            TextField("PINE-4823", text: $enteredCode)
+            TextField(Copy.DuoSetup.codePlaceholder, text: $enteredCode)
                 .font(.system(.title2, design: .monospaced))
                 .multilineTextAlignment(.center)
                 .textInputAutocapitalization(.characters)
@@ -147,7 +147,7 @@ struct DuoSetupFlowView: View {
                 } label: {
                     Group {
                         if appState.isLoading { ProgressView().tint(.white) }
-                        else { Text("Join duo") }
+                        else { Text(Copy.DuoSetup.joinAction) }
                     }
                     .font(.headline).frame(maxWidth: .infinity).padding()
                     .background(.uchicagoMaroon.gradient).foregroundColor(.white)
@@ -156,7 +156,7 @@ struct DuoSetupFlowView: View {
                 .disabled(appState.isLoading || enteredCode.trimmingCharacters(in: .whitespaces).isEmpty)
 
                 Button { mode = .choose; appState.errorMessage = nil } label: {
-                    Text("Back").font(.subheadline).foregroundColor(.secondary)
+                    Text(Copy.DuoSetup.back).font(.subheadline).foregroundColor(.secondary)
                 }
             }
             .padding(.horizontal, 24).padding(.bottom, 24)

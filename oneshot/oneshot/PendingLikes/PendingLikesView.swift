@@ -109,11 +109,11 @@ struct PendingLikesView: View {
                 }
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Pending")
+            .navigationTitle(Copy.Pending.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(Copy.Pending.done) { dismiss() }
                 }
             }
             .task { await vm.load() }
@@ -154,7 +154,7 @@ struct PendingLikeRow: View {
 
             HStack(spacing: 12) {
                 Button(action: onSkip) {
-                    Text("Skip")
+                    Text(Copy.Pending.skip)
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
@@ -165,7 +165,7 @@ struct PendingLikeRow: View {
 
                 Button(action: onConfirm) {
                     // §9 like/confirm action.
-                    Label("Confirm", systemImage: "heart.fill")
+                    Label(Copy.Pending.confirm, systemImage: "heart.fill")
                         .font(.headline)
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -230,9 +230,9 @@ struct PendingLikesEmptyView: View {
             Image(systemName: "heart.circle")
                 .font(.system(size: 60))
                 .foregroundStyle(.uchicagoMaroon.gradient)
-            Text("Nothing to confirm")
+            Text(Copy.Pending.emptyTitle)
                 .font(.title2.bold())
-            Text("When your partner likes a duo, it'll show up here for you to confirm.")
+            Text(Copy.Pending.emptySubtitle)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
         }

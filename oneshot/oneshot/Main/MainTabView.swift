@@ -17,11 +17,11 @@ struct MainTabView: View {
 
         var title: String {
             switch self {
-            case .discover: return "Browse"
-            case .matches: return "Matches"
-            case .duo: return "Duos"
-            case .thingsToDo: return "To Do"
-            case .profile: return "Profile"
+            case .discover: return Copy.Tabs.browse
+            case .matches: return Copy.Tabs.matches
+            case .duo: return Copy.Tabs.duos
+            case .thingsToDo: return Copy.Tabs.thingsToDo
+            case .profile: return Copy.Tabs.profile
             }
         }
 

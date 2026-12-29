@@ -30,7 +30,7 @@ struct EditDuoView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle("Edit Duo")
+        .navigationTitle(Copy.EditDuo.title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await appState.loadActiveDuoPhotos()
@@ -45,11 +45,11 @@ struct EditDuoView: View {
                 Task { await appState.addActiveDuoPhoto(image) }
             }
         }
-        .alert("Something went wrong",
+        .alert(Copy.EditDuo.errorTitle,
                isPresented: Binding(
                 get: { viewModel.errorMessage != nil || appState.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil; appState.errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
+            Button(Copy.EditDuo.ok, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? appState.errorMessage ?? "")
         }
@@ -59,7 +59,7 @@ struct EditDuoView: View {
 
     private var bioSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Duo Bio")
+            Text(Copy.EditDuo.bioTitle)
                 .font(.headline)
 
             TextEditor(text: $viewModel.bio)
@@ -69,7 +69,7 @@ struct EditDuoView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(alignment: .topLeading) {
                     if viewModel.bio.isEmpty {
-                        Text("Tell other duos who you two are…")
+                        Text(Copy.EditDuo.bioPlaceholder)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
@@ -88,7 +88,7 @@ struct EditDuoView: View {
                     if viewModel.isSavingBio {
                         ProgressView()
                     } else {
-                        Text("Save Bio").font(.subheadline.bold())
+                        Text(Copy.EditDuo.saveBio).font(.subheadline.bold())
                     }
                 }
                 .disabled(viewModel.isSavingBio)
@@ -105,7 +105,7 @@ struct EditDuoView: View {
     private var photosSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Duo Photos").font(.headline)
+                Text(Copy.EditDuo.photosTitle).font(.headline)
                 Spacer()
                 Text("\(appState.activeDuoPhotos.count)/\(DuoPhotoService.maxPhotos)")
                     .font(.caption)
@@ -139,7 +139,7 @@ struct EditDuoView: View {
             }
 
             if atMaxPhotos {
-                Text("You've added the max of \(DuoPhotoService.maxPhotos) photos.")
+                Text(Copy.EditDuo.maxPhotos(DuoPhotoService.maxPhotos))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -186,16 +186,16 @@ struct EditDuoView: View {
 
     private var interestsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Interests").font(.headline)
+            Text(Copy.EditDuo.interestsTitle).font(.headline)
 
             if viewModel.isLoadingInterests {
                 ProgressView().frame(maxWidth: .infinity)
             } else if viewModel.allTags.isEmpty {
-                Text("No interests available yet.")
+                Text(Copy.EditDuo.noInterests)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                Text("Tap to add or remove. Picked tags show your duo's vibe.")
+                Text(Copy.EditDuo.interestsHint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

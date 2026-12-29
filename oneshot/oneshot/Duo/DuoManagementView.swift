@@ -29,7 +29,7 @@ struct DuoManagementView: View {
                         NavigationLink {
                             DuoPreviewView(duo: active)
                         } label: {
-                            Label("Preview your card", systemImage: "eye")
+                            Label(Copy.Duos.previewCard, systemImage: "eye")
                         }
                         Button(role: .destructive) { leaving = active } label: {
                             Label(Copy.Duos.leave, systemImage: "person.badge.minus")
@@ -141,7 +141,7 @@ struct DuoPreviewView: View {
             reliabilityScore: 0, status: duo.status, createdAt: duo.createdAt
         ))
         .padding()
-        .navigationTitle("Preview")
+        .navigationTitle(Copy.Duos.previewTitle)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

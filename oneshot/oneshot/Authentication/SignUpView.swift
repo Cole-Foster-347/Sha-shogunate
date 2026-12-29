@@ -27,10 +27,10 @@ struct SignUpView: View {
                         .font(.system(size: 60))
                         .foregroundStyle(.uchicagoMaroon.gradient)
 
-                    Text("Create Account")
+                    Text(Copy.Auth.createAccount)
                         .font(.title.bold())
 
-                    Text("Join thousands of double daters")
+                    Text(Copy.Auth.SignUp.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -40,11 +40,11 @@ struct SignUpView: View {
                 VStack(spacing: 16) {
                     // Email field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Email")
+                        Text(Copy.Auth.email)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
-                        TextField("email@example.com", text: $email)
+                        TextField(Copy.Auth.emailPlaceholder, text: $email)
                             .textContentType(.emailAddress)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -54,7 +54,7 @@ struct SignUpView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
 
                         if !email.isEmpty && !authService.isValidEmail(email) {
-                            Text("Please enter a valid email")
+                            Text(Copy.Auth.invalidEmail)
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }
@@ -62,16 +62,16 @@ struct SignUpView: View {
 
                     // Password field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Password")
+                        Text(Copy.Auth.password)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
                         HStack {
                             if showPassword {
-                                TextField("At least 8 characters", text: $password)
+                                TextField(Copy.Auth.SignUp.passwordPlaceholder, text: $password)
                                     .textContentType(.newPassword)
                             } else {
-                                SecureField("At least 8 characters", text: $password)
+                                SecureField(Copy.Auth.SignUp.passwordPlaceholder, text: $password)
                                     .textContentType(.newPassword)
                             }
 
@@ -87,7 +87,7 @@ struct SignUpView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
 
                         if !password.isEmpty && !authService.isValidPassword(password) {
-                            Text("Password must be at least 8 characters")
+                            Text(Copy.Auth.SignUp.passwordTooShort)
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }
@@ -95,16 +95,16 @@ struct SignUpView: View {
 
                     // Confirm password field
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Confirm Password")
+                        Text(Copy.Auth.SignUp.confirmPassword)
                             .font(.subheadline.bold())
                             .foregroundStyle(.secondary)
 
                         HStack {
                             if showConfirmPassword {
-                                TextField("Re-enter password", text: $confirmPassword)
+                                TextField(Copy.Auth.SignUp.confirmPlaceholder, text: $confirmPassword)
                                     .textContentType(.newPassword)
                             } else {
-                                SecureField("Re-enter password", text: $confirmPassword)
+                                SecureField(Copy.Auth.SignUp.confirmPlaceholder, text: $confirmPassword)
                                     .textContentType(.newPassword)
                             }
 
@@ -120,7 +120,7 @@ struct SignUpView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
 
                         if !confirmPassword.isEmpty && password != confirmPassword {
-                            Text("Passwords don't match")
+                            Text(Copy.Auth.SignUp.passwordMismatch)
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }
@@ -136,7 +136,7 @@ struct SignUpView: View {
                                 .foregroundStyle(agreedToTerms ? .uchicagoMaroon : .secondary)
                         }
 
-                        Text("I agree to the Terms of Service and Privacy Policy")
+                        Text(Copy.Auth.SignUp.agreeToTerms)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,7 +167,7 @@ struct SignUpView: View {
                             .frame(maxWidth: .infinity)
                             .padding()
                     } else {
-                        Text("Create Account")
+                        Text(Copy.Auth.createAccount)
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding()
@@ -188,7 +188,7 @@ struct SignUpView: View {
                         Rectangle()
                             .fill(Color(.systemGray4))
                             .frame(height: 1)
-                        Text("OR")
+                        Text(Copy.Auth.or)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Rectangle()
@@ -207,7 +207,7 @@ struct SignUpView: View {
                         HStack {
                             Image(systemName: "globe")
                                 .font(.title3)
-                            Text("Continue with Google")
+                            Text(Copy.Auth.continueWithGoogle)
                                 .font(.headline)
                         }
                         .frame(maxWidth: .infinity)
@@ -230,12 +230,12 @@ struct SignUpView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Check Your Email", isPresented: $showEmailConfirmation) {
-            Button("OK") {
+        .alert(Copy.Auth.checkEmailTitle, isPresented: $showEmailConfirmation) {
+            Button(Copy.Auth.ok) {
                 dismiss()
             }
         } message: {
-            Text("We've sent you a confirmation email. Please check your inbox and click the link to verify your account.")
+            Text(Copy.Auth.SignUp.confirmationSent)
         }
     }
 

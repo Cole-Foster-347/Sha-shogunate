@@ -40,12 +40,12 @@ struct SplashView: View {
             // Wordmark
             VStack(spacing: 6) {
                 Spacer()
-                Text("Roomeet")
+                Text(Copy.appName)
                     .font(.system(size: 44, weight: .heavy, design: .rounded))
                     .foregroundColor(.white)
                     .opacity(showName ? 1 : 0)
                     .offset(y: showName ? 0 : 14)
-                Text("Meet as a pair.")
+                Text(Copy.Splash.tagLead)
                     .font(.subheadline)
                     .foregroundColor(.white.opacity(0.85))
                     .opacity(showName ? 1 : 0)

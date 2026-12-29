@@ -349,7 +349,7 @@ final class AppState: ObservableObject {
                 await landInDuo(duo.id)
                 return true
             }
-            errorMessage = "Waiting for your friend to accept the code…"
+            errorMessage = Copy.AppShell.waitingForPartner
             return false
         } catch {
             print("❌ Confirm invite error: \(error)")
@@ -389,7 +389,7 @@ final class AppState: ObservableObject {
     /// clobber a photo the partner added concurrently.
     func addActiveDuoPhoto(_ image: UIImage) async {
         guard let duoId = currentDuo?.id else {
-            errorMessage = "You need an active duo to add photos."
+            errorMessage = Copy.AppShell.needDuoToAddPhotos
             return
         }
         isUploadingDuoPhoto = true
@@ -405,7 +405,7 @@ final class AppState: ObservableObject {
 
     func removeActiveDuoPhoto(_ path: String) async {
         guard let duoId = currentDuo?.id else {
-            errorMessage = "You need an active duo to remove photos."
+            errorMessage = Copy.AppShell.needDuoToRemovePhotos
             return
         }
         isUploadingDuoPhoto = true
