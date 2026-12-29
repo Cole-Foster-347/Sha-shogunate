@@ -18,8 +18,19 @@
 		37FE74C72ED7A9D70074BA08 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 37FE74C62ED7A9D70074BA08 /* Supabase */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		37FE74D72ED7B0000074BA08 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 37FE74372ED785250074BA08 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 37FE743E2ED785250074BA08;
+			remoteInfo = oneshot;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		37FE743F2ED785250074BA08 /* oneshot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = oneshot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		37FE74D12ED7B0000074BA08 /* oneshotTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = oneshotTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -41,6 +52,11 @@
 			path = oneshot;
 			sourceTree = "<group>";
 		};
+		37FE74D22ED7B0000074BA08 /* oneshotTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = oneshotTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -60,6 +76,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		37FE74D52ED7B0000074BA08 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -67,6 +90,7 @@
 			isa = PBXGroup;
 			children = (
 				37FE74412ED785250074BA08 /* oneshot */,
+				37FE74D22ED7B0000074BA08 /* oneshotTests */,
 				37FE74C52ED7A9D70074BA08 /* Frameworks */,
 				37FE74402ED785250074BA08 /* Products */,
 			);
@@ -76,6 +100,7 @@
 			isa = PBXGroup;
 			children = (
 				37FE743F2ED785250074BA08 /* oneshot.app */,
+				37FE74D12ED7B0000074BA08 /* oneshotTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -121,6 +146,29 @@
 			productReference = 37FE743F2ED785250074BA08 /* oneshot.app */;
 			productType = "com.apple.product-type.application";
 		};
+		37FE74D32ED7B0000074BA08 /* oneshotTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37FE74D92ED7B0000074BA08 /* Build configuration list for PBXNativeTarget "oneshotTests" */;
+			buildPhases = (
+				37FE74D42ED7B0000074BA08 /* Sources */,
+				37FE74D52ED7B0000074BA08 /* Frameworks */,
+				37FE74D62ED7B0000074BA08 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				37FE74D82ED7B0000074BA08 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				37FE74D22ED7B0000074BA08 /* oneshotTests */,
+			);
+			name = oneshotTests;
+			packageProductDependencies = (
+			);
+			productName = oneshotTests;
+			productReference = 37FE74D12ED7B0000074BA08 /* oneshotTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -133,6 +181,10 @@
 				TargetAttributes = {
 					37FE743E2ED785250074BA08 = {
 						CreatedOnToolsVersion = 26.1.1;
+					};
+					37FE74D32ED7B0000074BA08 = {
+						CreatedOnToolsVersion = 26.1.1;
+						TestTargetID = 37FE743E2ED785250074BA08;
 					};
 				};
 			};
@@ -156,12 +208,20 @@
 			projectRoot = "";
 			targets = (
 				37FE743E2ED785250074BA08 /* oneshot */,
+				37FE74D32ED7B0000074BA08 /* oneshotTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		37FE743D2ED785250074BA08 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		37FE74D62ED7B0000074BA08 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -178,7 +238,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		37FE74D42ED7B0000074BA08 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		37FE74D82ED7B0000074BA08 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 37FE743E2ED785250074BA08 /* oneshot */;
+			targetProxy = 37FE74D72ED7B0000074BA08 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		37FE74482ED785260074BA08 /* Debug */ = {
@@ -378,6 +453,48 @@
 			};
 			name = Release;
 		};
+		37FE74DA2ED7B0000074BA08 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6Z3HK36656;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubledate.app.oneshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/oneshot.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/oneshot";
+			};
+			name = Debug;
+		};
+		37FE74DB2ED7B0000074BA08 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6Z3HK36656;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.doubledate.app.oneshotTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/oneshot.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/oneshot";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -395,6 +512,15 @@
 			buildConfigurations = (
 				37FE744B2ED785260074BA08 /* Debug */,
 				37FE744C2ED785260074BA08 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		37FE74D92ED7B0000074BA08 /* Build configuration list for PBXNativeTarget "oneshotTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				37FE74DA2ED7B0000074BA08 /* Debug */,
+				37FE74DB2ED7B0000074BA08 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
