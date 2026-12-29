@@ -90,77 +90,30 @@ class DuoInviteService {
 
     // MARK: - Accept (accepter side, user B)
 
-    /// Look up a pending invite by code and accept it: create the duo_profile,
-    /// mark the invite accepted (linking the duo), and set B's own active duo.
+    /// Accept a pending invite by code via `accept_duo_invite` (0013): the server
+    /// locks the invite, validates it, creates the duo_profile, links the invite and
+    /// sets B's active duo in one transaction. Clients can no longer insert duos or
+    /// update invites directly (that let anyone pair anyone / hijack invites).
     /// - Returns: the newly created duo_profile.
     func acceptInvite(code: String) async throws -> DuoProfileDTO {
-        let accepter = try authService.getCurrentUserId()
         let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !normalized.isEmpty else { throw DuoInviteError.codeNotFound }
 
-        // 1. Look up the invite by code (RLS lets any authed user read a pending invite).
-        let invites: [DuoInviteDTO] = try await supabase
-            .from("duo_invite")
-            .select()
-            .eq("code", value: normalized)
-            .execute()
-            .value
-
-        guard let invite = invites.first else { throw DuoInviteError.codeNotFound }
-        guard invite.status == "pending" else { throw DuoInviteError.notPending }
-        if let expiresAt = invite.expiresAt, expiresAt < Date() { throw DuoInviteError.expired }
-        guard invite.creatorUserId != accepter else { throw DuoInviteError.cannotAcceptOwn }
-
-        // 2. INSERT duo_profile. B is the inserter, so member_b = auth.uid() satisfies the
-        //    duo_insert RLS (member_a OR member_b = auth.uid()); member_a is the creator.
-        //    A duplicate active duo with the same partner trips the duo_unique_pair index (23505).
-        struct DuoInsert: Encodable {
-            let memberA: String
-            let memberB: String
-            enum CodingKeys: String, CodingKey {
-                case memberA = "member_a"
-                case memberB = "member_b"
-            }
-        }
         let duo: DuoProfileDTO
         do {
             duo = try await supabase
-                .from("duo_profile")
-                .insert(DuoInsert(memberA: invite.creatorUserId.uuidString, memberB: accepter.uuidString))
-                .select()
-                .single()
+                .rpc("accept_duo_invite", params: ["p_code": normalized])
                 .execute()
                 .value
         } catch {
-            if "\(error)".contains("23505") { throw DuoInviteError.alreadyPaired }
+            let msg = "\(error)"
+            if msg.contains("code_not_found") { throw DuoInviteError.codeNotFound }
+            if msg.contains("not_pending") { throw DuoInviteError.notPending }
+            if msg.contains("expired") { throw DuoInviteError.expired }
+            if msg.contains("own_invite") { throw DuoInviteError.cannotAcceptOwn }
+            if msg.contains("already_paired") || msg.contains("23505") { throw DuoInviteError.alreadyPaired }
             throw DuoInviteError.acceptFailed(error.localizedDescription)
         }
-
-        // 3. Mark the invite accepted and link the duo. The `status = pending` filter makes this
-        //    idempotent — a second accept matches 0 rows and cannot relink.
-        struct InviteAccept: Encodable {
-            let status: String
-            let acceptedByUserId: String
-            let createdDuoId: String
-            enum CodingKeys: String, CodingKey {
-                case status
-                case acceptedByUserId = "accepted_by_user_id"
-                case createdDuoId = "created_duo_id"
-            }
-        }
-        try await supabase
-            .from("duo_invite")
-            .update(InviteAccept(
-                status: "accepted",
-                acceptedByUserId: accepter.uuidString,
-                createdDuoId: duo.id.uuidString
-            ))
-            .eq("code", value: normalized)
-            .eq("status", value: "pending")
-            .execute()
-
-        // 4. Set B's own active duo (RLS: app_user_self_update permits id = auth.uid()).
-        try await setOwnActiveDuo(userId: accepter, duoId: duo.id)
 
         Analytics.track(.duoCreated, ["duo_id": duo.id.uuidString])
         print("✅ Invite \(normalized) accepted; duo_profile \(duo.id) created; B active duo set")
@@ -172,7 +125,7 @@ class DuoInviteService {
     /// A polls their own invite by code; if accepted, sets A's own active duo and returns the duo.
     /// Returns nil if the invite is still pending (B hasn't accepted yet).
     func confirmInviteAccepted(code: String) async throws -> DuoProfileDTO? {
-        let creator = try authService.getCurrentUserId()
+        _ = try authService.getCurrentUserId()   // must be signed in
         let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
         let invites: [DuoInviteDTO] = try await supabase
@@ -194,19 +147,18 @@ class DuoInviteService {
             .value
         guard let duo = duos.first else { throw DuoInviteError.acceptFailed("Duo not found for accepted invite") }
 
-        try await setOwnActiveDuo(userId: creator, duoId: duo.id)
+        try await setOwnActiveDuo(duoId: duo.id)
         print("✅ Creator confirmed invite \(normalized); A active duo set to \(duo.id)")
         return duo
     }
 
     // MARK: - Helpers
 
-    /// Set the CURRENT user's active duo. RLS limits this to id = auth.uid().
-    private func setOwnActiveDuo(userId: UUID, duoId: UUID) async throws {
+    /// Set the CURRENT user's active duo via `set_active_duo` (0011), which checks
+    /// membership. Direct app_user.active_duo_id updates are refused since 0013.
+    private func setOwnActiveDuo(duoId: UUID) async throws {
         try await supabase
-            .from("app_user")
-            .update(["active_duo_id": duoId.uuidString])
-            .eq("id", value: userId.uuidString)
+            .rpc("set_active_duo", params: ["p_duo_id": duoId.uuidString])
             .execute()
     }
 }
