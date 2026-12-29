@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import MapKit
 import Combine
 
 /// On-device location (When In Use). Used for "near you" in Things To Do and the
@@ -92,12 +93,10 @@ extension LocationService: CLLocationManagerDelegate {
 }
 
 extension CLLocationDistance {
-    /// "120 m" / "1.4 km" — campus-scale, metric like Apple Maps' default outside the US;
-    /// MeasurementFormatter picks the user's locale units.
+    /// "320 ft" / "0.6 mi" (or metric by locale) — Apple Maps' own formatting.
     var friendlyDistance: String {
-        let f = MeasurementFormatter()
-        f.unitOptions = .naturalScale
-        f.numberFormatter.maximumFractionDigits = self < 1000 ? 0 : 1
-        return f.string(from: Measurement(value: self, unit: UnitLength.meters))
+        let f = MKDistanceFormatter()
+        f.unitStyle = .abbreviated
+        return f.string(fromDistance: self)
     }
 }
