@@ -67,7 +67,7 @@ Sha-shogunate/
 ├── supabase/
 │   ├── migrations/               # 0001–0014 (source of truth, see §5)
 │   └── tests/                    # DB tests (run via scripts/test-db.sh)
-├── scripts/                      # test-db.sh, test-ios.sh
+├── scripts/                      # test-all.sh, test-db.sh, test-ios.sh
 ├── SETUP.md                      # one-time setup, dev project, testing
 ├── HANDOFF.md                    # status / demo notes
 └── CLAUDE.md
@@ -223,6 +223,7 @@ cd oneshot && xcodebuild -scheme oneshot \
   -destination 'generic/platform=iOS Simulator' build
 
 # Tests
-scripts/test-db.sh                     # supabase/tests/
-scripts/test-ios.sh                    # oneshotTests
+scripts/test-all.sh                    # both suites below; run before pushing
+scripts/test-db.sh                     # supabase/tests/ (154 checks, ~50s; creates throwaway users)
+scripts/test-ios.sh                    # oneshotTests (54 tests, on the "Roomeet Tests" simulator)
 \`\`\`
