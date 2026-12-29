@@ -196,7 +196,7 @@ enum CheckInError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .wrongCode:      return "That's not their code — ask them to read it out."
-        case .locked:         return "Too many wrong codes for this check-in."
+        case .locked:         return "Too many wrong codes — try again in 15 minutes."
         case .noOpenCheckIn:  return "This check-in has already closed."
         case .notParticipant: return "You're not part of this match."
         case .matchInactive:  return "This match has ended."
