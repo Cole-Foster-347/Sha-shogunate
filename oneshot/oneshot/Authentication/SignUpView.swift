@@ -180,46 +180,51 @@ struct SignUpView: View {
                 .opacity(isFormValid ? 1.0 : 0.6)
                 .padding(.horizontal, 24)
 
-                // Divider
-                HStack {
-                    Rectangle()
-                        .fill(Color(.systemGray4))
-                        .frame(height: 1)
-                    Text("OR")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Rectangle()
-                        .fill(Color(.systemGray4))
-                        .frame(height: 1)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 8)
-
-                // Google Sign-In button
-                Button {
-                    Task {
-                        await signUpWithGoogle()
-                    }
-                } label: {
+                // Google Sign-In is hidden until a client ID is configured — passing an
+                // empty ID to GIDConfiguration raises at runtime.
+                if AppEnvironment.isGoogleSignInConfigured {
+                    // Divider
                     HStack {
-                        Image(systemName: "globe")
-                            .font(.title3)
-                        Text("Continue with Google")
-                            .font(.headline)
+                        Rectangle()
+                            .fill(Color(.systemGray4))
+                            .frame(height: 1)
+                        Text("OR")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Rectangle()
+                            .fill(Color(.systemGray4))
+                            .frame(height: 1)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(.white)
-                    .foregroundColor(.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color(.systemGray4), lineWidth: 1)
-                    )
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+
+                    // Google Sign-In button
+                    Button {
+                        Task {
+                            await signUpWithGoogle()
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "globe")
+                                .font(.title3)
+                            Text("Continue with Google")
+                                .font(.headline)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(.white)
+                        .foregroundColor(.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color(.systemGray4), lineWidth: 1)
+                        )
+                    }
+                    .disabled(isLoading || !agreedToTerms)
+                    .opacity(agreedToTerms ? 1.0 : 0.6)
+                    .padding(.horizontal, 24)
+
                 }
-                .disabled(isLoading || !agreedToTerms)
-                .opacity(agreedToTerms ? 1.0 : 0.6)
-                .padding(.horizontal, 24)
 
                 Spacer()
             }

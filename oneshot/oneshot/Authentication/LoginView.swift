@@ -49,6 +49,13 @@ struct LoginView: View {
                             .padding()
                             .background(Color(.systemGray6))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                        // Explains why Sign In stays disabled for a malformed email.
+                        if !email.isEmpty && !authService.isValidEmail(email) {
+                            Text(Copy.Auth.invalidEmail)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
                     }
 
                     // Password field
@@ -124,45 +131,50 @@ struct LoginView: View {
                 .opacity(isFormValid ? 1.0 : 0.6)
                 .padding(.horizontal, 24)
 
-                // Divider
-                HStack {
-                    Rectangle()
-                        .fill(Color(.systemGray4))
-                        .frame(height: 1)
-                    Text("OR")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Rectangle()
-                        .fill(Color(.systemGray4))
-                        .frame(height: 1)
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 8)
-
-                // Google Sign-In button
-                Button {
-                    Task {
-                        await signInWithGoogle()
-                    }
-                } label: {
+                // Google Sign-In is hidden until a client ID is configured — passing an
+                // empty ID to GIDConfiguration raises at runtime.
+                if AppEnvironment.isGoogleSignInConfigured {
+                    // Divider
                     HStack {
-                        Image(systemName: "globe")
-                            .font(.title3)
-                        Text("Continue with Google")
-                            .font(.headline)
+                        Rectangle()
+                            .fill(Color(.systemGray4))
+                            .frame(height: 1)
+                        Text("OR")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Rectangle()
+                            .fill(Color(.systemGray4))
+                            .frame(height: 1)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(.white)
-                    .foregroundColor(.primary)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color(.systemGray4), lineWidth: 1)
-                    )
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+
+                    // Google Sign-In button
+                    Button {
+                        Task {
+                            await signInWithGoogle()
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "globe")
+                                .font(.title3)
+                            Text("Continue with Google")
+                                .font(.headline)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(.white)
+                        .foregroundColor(.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color(.systemGray4), lineWidth: 1)
+                        )
+                    }
+                    .disabled(isLoading)
+                    .padding(.horizontal, 24)
+
                 }
-                .disabled(isLoading)
-                .padding(.horizontal, 24)
 
                 Spacer()
             }
@@ -223,6 +235,14 @@ struct LoginView: View {
         }
 
         isLoading = false
+    }
+}
+
+extension AppEnvironment {
+    /// True when a real Google client ID is set (not empty / not the template placeholder).
+    static var isGoogleSignInConfigured: Bool {
+        let id = googleClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !id.isEmpty && !id.hasPrefix("YOUR_")
     }
 }
 

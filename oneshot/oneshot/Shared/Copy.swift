@@ -81,3 +81,21 @@ enum Copy {
         static let maps = "Maps"
     }
 }
+
+// MARK: - Auth / Browse actions (placeholder)
+extension Copy {
+    enum Auth {
+        static let invalidEmail = "Please enter a valid email"
+    }
+
+    enum BrowseActions {
+        static let loadErrorTitle = "Couldn't load duos"
+        static let refresh = "Refresh"
+        static let tryAgain = "Try again"
+        static let reportTitle = "Report this duo"
+        static let reportSentTitle = "Report sent"
+        static let reportSentMessage = "Thanks — our team will take a look. Block this duo too if you'd like it hidden."
+        static let ok = "OK"
+        static let cancel = "Cancel"
+    }
+}
