@@ -229,7 +229,14 @@ extension BrowseView {
         let service = ServiceContainer.shared.pendingLikesService
         let channel = service.channel(activeDuoId: duoId)
         let stream = service.intentInserts(on: channel, activeDuoId: duoId)
-        await channel.subscribe()
+        do {
+            try await channel.subscribeWithError()
+        } catch {
+            // Badge just won't be live; the tray still loads on open.
+            print("❌ Pending-likes channel subscribe failed: \(error)")
+            await channel.unsubscribe()
+            return
+        }
         for await _ in stream {
             await pendingVM.load()
         }

@@ -166,7 +166,12 @@ final class CheckInViewModel: ObservableObject {
                 }
             }
         }
-        await ch.subscribe()
+        do {
+            try await ch.subscribeWithError()
+        } catch {
+            print("❌ Check-in channel subscribe failed: \(error)")
+            errorMessage = error.localizedDescription
+        }
         // Dismissed while subscribing: stop() saw no channel yet, so close it here.
         if stopped {
             await ch.unsubscribe()
