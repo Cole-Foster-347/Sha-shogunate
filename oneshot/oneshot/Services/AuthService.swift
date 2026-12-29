@@ -336,6 +336,11 @@ enum AuthError: LocalizedError {
 extension AuthService {
     /// Validate email format
     func isValidEmail(_ email: String) -> Bool {
+        Self.isValidEmail(email)
+    }
+
+    /// Pure check behind `isValidEmail(_:)` — static so it's testable without a live client.
+    nonisolated static func isValidEmail(_ email: String) -> Bool {
         // Keyboard suggestions / AutoFill often append a space; don't let that
         // fail validation (and silently disable the sign-in button).
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines)

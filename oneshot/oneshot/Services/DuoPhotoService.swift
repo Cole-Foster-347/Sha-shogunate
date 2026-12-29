@@ -18,11 +18,11 @@ final class DuoPhotoService {
     /// Max photos per duo (§6 / ticket decision).
     static let maxPhotos = 6
     /// Target max upload size: ≤ 1 MB JPEG (§6).
-    private static let maxBytes = 1_048_576
+    static let maxBytes = 1_048_576
     /// Max pixel dimension before quality reduction.
-    private static let maxDimension: CGFloat = 2048
+    static let maxDimension: CGFloat = 2048
     /// Smallest pixel dimension the compression loop will shrink to before giving up.
-    private static let minDimension: CGFloat = 256
+    static let minDimension: CGFloat = 256
 
     private let supabase = SupabaseConfig.shared.client
     private let authService: AuthService
@@ -131,7 +131,7 @@ final class DuoPhotoService {
     /// Resize (if needed) and compress to a ≤ 1 MB JPEG (§6). Steps quality down at each
     /// size, then shrinks the pixel dimensions by 25% and retries, until it fits. Always
     /// converges for real photos: at the 256 px floor a JPEG is a few tens of KB.
-    private static func compressedJPEG(_ image: UIImage) throws -> Data {
+    static func compressedJPEG(_ image: UIImage) throws -> Data {
         var dimension = maxDimension
         var smallest = Int.max
         while dimension >= minDimension {
@@ -151,7 +151,7 @@ final class DuoPhotoService {
     /// Aspect-preserving downscale so the longest side is ≤ `maxDimension` PIXELS.
     /// Renders at scale 1 — the default renderer format uses the screen scale (3x on
     /// modern iPhones), which silently tripled the output pixels and defeated the cap.
-    private static func resize(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+    static func resize(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
         let pixelSize = CGSize(width: image.size.width * image.scale,
                                height: image.size.height * image.scale)
         let longest = max(pixelSize.width, pixelSize.height)
