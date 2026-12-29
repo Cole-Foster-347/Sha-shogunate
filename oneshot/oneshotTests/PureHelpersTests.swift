@@ -65,7 +65,7 @@ final class CanonicalCopyTests: XCTestCase {
         XCTAssertEqual(Copy.likeButton, "Like")
         XCTAssertEqual(Copy.pendingTray, "Your partner liked this duo — you in?")
         XCTAssertEqual(Copy.matchToast, "You matched — say hi?")
-        XCTAssertEqual(Copy.checkInPrompt, "Check in: enter your code 'PINE' within 10 minutes.")
+        XCTAssertEqual(Copy.checkInPrompt, "Check in: read your code 'PINE' to your match, then enter theirs within 10 minutes.")
         XCTAssertEqual(Copy.gracePrompt, "Your match checked in. Running late? You have 5 more minutes.")
         XCTAssertEqual(Copy.weeklyReset, "New week — same wing or switching it up?")
         XCTAssertEqual(Copy.leaveDuoConfirm, "Leaving ends this duo and its matches. Sure?")

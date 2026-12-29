@@ -119,7 +119,7 @@ final class CheckInViewModel: ObservableObject {
     }
 
     var canSubmit: Bool {
-        !draft.trimmingCharacters(in: .whitespaces).isEmpty && !isSubmitting && !iHaveArrived
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSubmitting && !iHaveArrived
     }
 
     // MARK: Lifecycle

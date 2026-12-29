@@ -148,6 +148,8 @@ final class CheckInViewModelTests: XCTestCase {
         XCTAssertFalse(vm.canSubmit, "empty draft")
         vm.draft = "   "
         XCTAssertFalse(vm.canSubmit, "whitespace-only draft")
+        vm.draft = "\n \n"
+        XCTAssertFalse(vm.canSubmit, "newline-only draft (submit() would no-op)")
         vm.draft = "OAK"
         XCTAssertTrue(vm.canSubmit)
         vm.isSubmitting = true
