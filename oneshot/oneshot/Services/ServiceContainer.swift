@@ -57,45 +57,4 @@ class ServiceContainer: ObservableObject {
 
         print("✅ ServiceContainer initialized")
     }
-
-    // MARK: - Convenience Methods
-
-    /// Check if user is authenticated
-    var isAuthenticated: Bool {
-        authService.isAuthenticated
-    }
-
-    /// Get current user ID
-    var currentUserId: UUID? {
-        authService.currentUserId
-    }
-
-    /// Reset all services (useful for logout)
-    func reset() {
-        // Services will be reinitialized automatically through singleton
-        print("🔄 ServiceContainer reset")
-    }
-}
-
-// MARK: - SwiftUI Environment Key
-
-private struct ServiceContainerKey: EnvironmentKey {
-    static let defaultValue: ServiceContainer = .shared
-}
-
-extension EnvironmentValues {
-    var services: ServiceContainer {
-        get { self[ServiceContainerKey.self] }
-        set { self[ServiceContainerKey.self] = newValue }
-    }
-}
-
-// MARK: - View Extension
-
-extension View {
-    /// Inject the ServiceContainer into the environment
-    func withServices() -> some View {
-        self.environmentObject(ServiceContainer.shared)
-            .environmentObject(ServiceContainer.shared.authService)
-    }
 }

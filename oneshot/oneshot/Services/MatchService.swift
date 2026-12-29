@@ -170,27 +170,6 @@ class MatchService {
             ))
             .execute()
     }
-
-    /// Live meetup-spot changes for one match (match UPDATEs). Register before subscribing.
-    func meetupUpdates(on channel: RealtimeChannelV2, matchId: UUID) -> AsyncStream<MeetupSpot?> {
-        let changes = channel.postgresChange(
-            UpdateAction.self,
-            schema: "public",
-            table: "match",
-            filter: .eq("id", value: matchId.uuidString)
-        )
-        return AsyncStream { continuation in
-            let task = Task {
-                for await change in changes {
-                    if let spot = try? change.decodeRecord(as: MeetupSpot.self, decoder: JSONDecoder()) {
-                        continuation.yield(spot.isSet ? spot : nil)
-                    }
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
 }
 
 /// The parts of a live `match` UPDATE an open chat cares about.
