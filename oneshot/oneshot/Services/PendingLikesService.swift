@@ -23,7 +23,7 @@ final class PendingLikesService {
     }
 
     /// Target duos my partner liked but I have NOT — pending my confirmation.
-    /// Excludes targets I've already liked, blocked targets, and non-active duos.
+    /// Excludes targets I've already liked, blocked targets, my own duos, and non-active duos.
     func pendingLikeTargets() async throws -> [DuoProfileDTO] {
         let me = try authService.getCurrentUserId()
         guard let myDuo = try await browseService.fetchActiveDuo() else { return [] }
@@ -64,10 +64,15 @@ final class PendingLikesService {
         let wanted = pending.subtracting(blocks.map(\.blockedDuoId))
         guard !wanted.isEmpty else { return [] }
 
+        // Exclude duos I'm a member of (mirrors BrowseService) — never confirm a like on
+        // one of my own duos, even if a stray intent exists.
         let duos: [DuoProfileDTO] = try await supabase
             .from("duo_profile")
             .select()
             .eq("status", value: "active")
+            .neq("member_a", value: me.uuidString)
+            .neq("member_b", value: me.uuidString)
+            .neq("id", value: myDuo.id.uuidString)
             .in("id", values: wanted.map(\.uuidString))
             .execute()
             .value

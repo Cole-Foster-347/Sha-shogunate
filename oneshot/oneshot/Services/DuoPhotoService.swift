@@ -21,6 +21,8 @@ final class DuoPhotoService {
     private static let maxBytes = 1_048_576
     /// Max pixel dimension before quality reduction.
     private static let maxDimension: CGFloat = 2048
+    /// Smallest pixel dimension the compression loop will shrink to before giving up.
+    private static let minDimension: CGFloat = 256
 
     private let supabase = SupabaseConfig.shared.client
     private let authService: AuthService
@@ -126,39 +128,44 @@ final class DuoPhotoService {
         return stored.hasPrefix(prefix) ? String(stored.dropFirst(prefix.count)) : stored
     }
 
-    /// Resize (if needed) and compress to a ≤ 1 MB JPEG (§6). Steps quality down,
-    /// then downscales, until it fits.
+    /// Resize (if needed) and compress to a ≤ 1 MB JPEG (§6). Steps quality down at each
+    /// size, then shrinks the pixel dimensions by 25% and retries, until it fits. Always
+    /// converges for real photos: at the 256 px floor a JPEG is a few tens of KB.
     private static func compressedJPEG(_ image: UIImage) throws -> Data {
-        let sized = resize(image, maxDimension: maxDimension)
-
-        for quality in stride(from: CGFloat(0.8), through: 0.3, by: -0.1) {
-            if let data = sized.jpegData(compressionQuality: quality), data.count <= maxBytes {
-                return data
+        var dimension = maxDimension
+        var smallest = Int.max
+        while dimension >= minDimension {
+            let sized = resize(image, maxDimension: dimension)
+            for quality in stride(from: CGFloat(0.8), through: 0.3, by: -0.1) {
+                guard let data = sized.jpegData(compressionQuality: quality) else {
+                    throw DuoPhotoError.processingFailed
+                }
+                if data.count <= maxBytes { return data }
+                smallest = min(smallest, data.count)
             }
+            dimension = (dimension * 0.75).rounded(.down)
         }
-
-        // Still too big at low quality — halve dimensions once more, then take best effort.
-        let smaller = resize(sized, maxDimension: maxDimension / 2)
-        guard let data = smaller.jpegData(compressionQuality: 0.5) else {
-            throw DuoPhotoError.processingFailed
-        }
-        guard data.count <= maxBytes else {
-            throw DuoPhotoError.tooLarge(Double(data.count) / 1_048_576)
-        }
-        return data
+        throw DuoPhotoError.tooLarge(Double(smallest) / 1_048_576)
     }
 
-    /// Aspect-preserving downscale to fit within `maxDimension`. No-op if already smaller.
+    /// Aspect-preserving downscale so the longest side is ≤ `maxDimension` PIXELS.
+    /// Renders at scale 1 — the default renderer format uses the screen scale (3x on
+    /// modern iPhones), which silently tripled the output pixels and defeated the cap.
     private static func resize(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
-        let size = image.size
-        guard size.width > maxDimension || size.height > maxDimension else { return image }
+        let pixelSize = CGSize(width: image.size.width * image.scale,
+                               height: image.size.height * image.scale)
+        let longest = max(pixelSize.width, pixelSize.height)
+        // Already within bounds at 1x — nothing to do.
+        if longest <= maxDimension && image.scale == 1 { return image }
 
-        let aspect = size.width / size.height
-        let newSize = size.width > size.height
-            ? CGSize(width: maxDimension, height: maxDimension / aspect)
-            : CGSize(width: maxDimension * aspect, height: maxDimension)
+        let factor = min(1, maxDimension / longest)
+        let newSize = CGSize(width: (pixelSize.width * factor).rounded(.down),
+                             height: (pixelSize.height * factor).rounded(.down))
 
-        let renderer = UIGraphicsImageRenderer(size: newSize)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true // JPEG has no alpha; skip the alpha channel
+        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
         return renderer.image { _ in
             image.draw(in: CGRect(origin: .zero, size: newSize))
         }

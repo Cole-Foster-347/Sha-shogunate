@@ -45,6 +45,8 @@ final class PendingLikesViewModel: ObservableObject {
         do {
             activeDuoId = try await browseService.currentActiveDuoId()
             pending = try await service.pendingLikeTargets()
+        } catch where error.isRequestCancellation {
+            // Task cancelled (sheet dismissed / tab switch) — not a user-facing error.
         } catch {
             print("❌ Pending-likes load error: \(error)")
             errorMessage = error.localizedDescription
@@ -54,11 +56,18 @@ final class PendingLikesViewModel: ObservableObject {
 
     /// Confirm = insert MY like_intent toward the target (both-must-like §2). The row
     /// leaves the tray; the DB trigger handles duo_like / match promotion.
+    /// On failure the row stays and `errorMessage` is set (shown as a toast in the tray).
     func confirm(_ duo: DuoProfileDTO) async {
-        guard let likeService, let from = activeDuoId else { return }
+        guard let likeService else { return }
+        guard let from = activeDuoId else {
+            errorMessage = LikeError.noActiveDuo.localizedDescription
+            return
+        }
         do {
             _ = try await likeService.like(fromDuoId: from, targetDuoId: duo.id)
             pending.removeAll { $0.id == duo.id }
+        } catch where error.isRequestCancellation {
+            // ignore
         } catch {
             print("❌ Confirm pending-like error: \(error)")
             errorMessage = error.localizedDescription
@@ -109,6 +118,9 @@ struct PendingLikesView: View {
             }
             .task { await vm.load() }
             .refreshable { await vm.load() }
+            // Sheets cover the app-root toast, so surface tray errors (failed confirm /
+            // load) with the same toast here (§6).
+            .toast($vm.errorMessage)
         }
     }
 }
@@ -126,7 +138,7 @@ struct PendingLikeRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // CLAUDE.md §9 pending-tray copy (exact).
-            Text("Your partner liked this duo — you in?")
+            Text(Copy.pendingTray)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
 
