@@ -178,6 +178,7 @@ struct MatchChatView: View {
     @State private var showBlockStep2 = false
     @State private var showReportReasons = false
     @State private var showReportSent = false
+    @State private var showCheckIn = false
 
     init(matchId: UUID) {
         _vm = StateObject(wrappedValue: ChatViewModel(
@@ -227,6 +228,14 @@ struct MatchChatView: View {
         .navigationTitle("Chat")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Check-in is chat-triggered (§7 step 8): you agree a time in chat, then open the code.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showCheckIn = true
+                } label: {
+                    Image(systemName: "checkmark.circle")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { showReportReasons = true } label: { Label("Report", systemImage: "flag") }
@@ -265,6 +274,10 @@ struct MatchChatView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Thanks — our team will take a look. Block this duo too if you'd like to end the match.")
+        }
+        // Chat-triggered check-in sheet.
+        .sheet(isPresented: $showCheckIn) {
+            CheckInView(matchId: vm.matchId)
         }
         // Leave the chat once the block goes through.
         .onChange(of: vm.didBlock) { blocked in if blocked { dismiss() } }

@@ -24,6 +24,7 @@ class ServiceContainer: ObservableObject {
     let pendingLikesService: PendingLikesService
     let matchService: MatchService
     let chatService: ChatService
+    let checkInService: CheckInService
     let placesService: PlacesService
     let reportBlockService: ReportBlockService
 
@@ -43,6 +44,7 @@ class ServiceContainer: ObservableObject {
         let pendingLikes = PendingLikesService(authService: auth, browseService: browse)
         let match = MatchService(authService: auth, userService: user, pairService: pair)
         let chat = ChatService(authService: auth)
+        let checkIn = CheckInService(authService: auth)
         let places = PlacesService()
         let reportBlock = ReportBlockService(authService: auth)
 
@@ -58,6 +60,7 @@ class ServiceContainer: ObservableObject {
         self.pendingLikesService = pendingLikes
         self.matchService = match
         self.chatService = chat
+        self.checkInService = checkIn
         self.placesService = places
         self.reportBlockService = reportBlock
 
