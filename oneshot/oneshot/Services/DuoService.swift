@@ -42,21 +42,42 @@ final class DuoService {
             .execute()
     }
 
-    /// Leave (end) a duo: remove its Storage photos while I'm still a member,
-    /// then `leave_duo` cancels matches, deletes the duo and re-points both
-    /// members' active duo. Photo cleanup failures don't block leaving.
-    func leaveDuo(_ duo: MyDuo) async throws {
+    /// Leave (end) a duo: `leave_duo` cancels matches, deletes the duo and re-points
+    /// both members' active duo. It runs FIRST so a failure (offline, RLS, timeout)
+    /// leaves the duo fully intact — previously photos were deleted first, so a failed
+    /// leave stranded a still-active duo with no photos.
+    ///
+    /// Trade-off: after leave_duo we're no longer a member, and Storage RLS is
+    /// members-only, so the client can't delete the objects. They're orphaned in the
+    /// PRIVATE bucket (no member → no one can sign/read them).
+    /// TODO(server): clean up `duo-photos/<duo_id>/` for deleted duos server-side
+    /// (edge function / cron over storage.objects with no matching duo_profile).
+    /// - Returns: the deleted duo's photo paths (from the RPC) for logging/cleanup.
+    @discardableResult
+    func leaveDuo(_ duo: MyDuo) async throws -> [String] {
+        let response = try await supabase
+            .rpc("leave_duo", params: ["p_duo_id": duo.id.uuidString])
+            .execute()
+        // The leave already succeeded — never fail it over decoding the return value.
+        let returned = (try? JSONDecoder().decode([String]?.self, from: response.data)) ?? nil
+        let paths = (returned ?? []).filter { !$0.hasPrefix("http") }
+        if !paths.isEmpty {
+            print("ℹ️ Left duo \(duo.id); \(paths.count) Storage photo(s) await server-side cleanup")
+        }
+        return paths
+    }
+
+    /// Best-effort removal of a duo's Storage photos while I'm STILL a member.
+    /// Only used for account deletion, where the user has asked for everything gone.
+    private func deleteStoragePhotos(of duo: MyDuo) async {
         var photos = duo.photos
         for path in duo.photos where !path.hasPrefix("http") {
             do {
                 photos = try await duoPhotoService.removePhoto(path, fromDuo: duo.id, existingPhotos: photos)
             } catch {
-                print("⚠️ Leave: couldn't remove photo \(path): \(error)")
+                print("⚠️ Delete account: couldn't remove photo \(path): \(error)")
             }
         }
-        try await supabase
-            .rpc("leave_duo", params: ["p_duo_id": duo.id.uuidString])
-            .execute()
     }
 
     /// "Same wing" on the weekly reset prompt: stamp this ISO week on the duo.
@@ -77,10 +98,14 @@ final class DuoService {
             .execute()
     }
 
-    /// Leave every duo (so partners fall back cleanly + photos are removed), then
-    /// delete the auth user server-side. Caller signs out afterwards.
+    /// Account deletion: for each duo, remove its photos (best-effort, while still a
+    /// member — the user explicitly asked for their data gone), then leave it so the
+    /// partner's active duo falls back cleanly; finally delete the auth user.
+    /// Any failure THROWS so the caller keeps the user signed in and shows the error
+    /// (and should re-read duos, since some may already be gone). Caller signs out on success.
     func deleteMyAccount() async throws {
         for duo in try await myDuos() {
+            await deleteStoragePhotos(of: duo)
             try await leaveDuo(duo)
         }
         try await supabase.rpc("delete_my_account").execute()

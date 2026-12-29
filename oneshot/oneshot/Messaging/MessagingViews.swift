@@ -37,6 +37,11 @@ final class MatchListViewModel: ObservableObject {
             }
             rows = out
         } catch {
+            // Superseded by a newer reload (duo switch / live update) — not a real failure.
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                isLoading = false
+                return
+            }
             print("❌ Matches load error: \(error)")
             errorMessage = error.localizedDescription
         }
@@ -55,6 +60,13 @@ struct MatchListView: View {
             Group {
                 if vm.isLoading {
                     ProgressView()
+                } else if vm.rows.isEmpty, let error = vm.errorMessage {
+                    // A failed load is NOT "No matches yet".
+                    LoadErrorView(title: Copy.AppShell.matchesLoadFailedTitle,
+                                  subtitle: Copy.AppShell.matchesLoadFailedSubtitle,
+                                  detail: error) {
+                        Task { await vm.load(activeDuoId: appState.currentDuo?.id) }
+                    }
                 } else if vm.rows.isEmpty {
                     BrowseMessageView(systemImage: "heart.slash",
                                       title: Copy.Matches.emptyTitle,
@@ -89,6 +101,11 @@ struct MatchListView: View {
                 await vm.load(activeDuoId: appState.currentDuo?.id)
             }
             .refreshable { await vm.load(activeDuoId: appState.currentDuo?.id) }
+            // Refresh failed while we still have rows: keep them, surface the error.
+            .onChange(of: vm.errorMessage) { error in
+                guard let error, !vm.rows.isEmpty else { return }
+                appState.toast = error
+            }
         }
     }
 }
@@ -100,12 +117,16 @@ final class ChatViewModel: ObservableObject {
     @Published var messages: [ChatMessageDTO] = []
     @Published var draft = ""
     @Published var isLoading = false
+    /// Surfaced to the app toast by the view, then cleared.
     @Published var errorMessage: String?
 
     /// Set once the current user blocks this match, so the view can pop itself.
     @Published var didBlock = false
     /// The match's pinned venue (0012), live via match UPDATEs.
     @Published var meetupSpot: MeetupSpot?
+    /// The match is no longer active (cancelled by a block/leave, or completed):
+    /// the composer is disabled with an explanation instead of sends failing silently.
+    @Published var matchEnded = false
 
     let matchId: UUID
     let myUserId: UUID?
@@ -113,7 +134,9 @@ final class ChatViewModel: ObservableObject {
     private let reportBlockService: ReportBlockService
     private var channel: RealtimeChannelV2?
     private var listenTask: Task<Void, Never>?
-    private var meetupTask: Task<Void, Never>?
+    private var matchTask: Task<Void, Never>?
+    /// Set by stop(); a start() still in flight must not subscribe afterwards.
+    private var stopped = false
     private let matchService = ServiceContainer.shared.matchService
 
     init(matchId: UUID, service: ChatService, myUserId: UUID?, reportBlockService: ReportBlockService) {
@@ -125,8 +148,9 @@ final class ChatViewModel: ObservableObject {
 
     func isMine(_ m: ChatMessageDTO) -> Bool { m.senderUserId == myUserId }
 
-    /// Load history, then subscribe to live inserts (§8).
+    /// Load history, then subscribe to live inserts + match updates (§8).
     func start() async {
+        stopped = false
         isLoading = true
         do { messages = try await service.loadMessages(matchId: matchId) }
         catch {
@@ -135,14 +159,23 @@ final class ChatViewModel: ObservableObject {
         }
         isLoading = false
         meetupSpot = try? await matchService.fetchMeetupSpot(matchId: matchId)
+        if let status = try? await matchService.fetchMatchStatus(matchId: matchId) {
+            matchEnded = status != "active"
+        }
+        // Dismissed while loading: stop() saw no channel, so don't create one now.
+        guard !stopped, channel == nil else { return }
 
         let ch = service.channel(matchId: matchId)
         channel = ch
-        let meetupStream = matchService.meetupUpdates(on: ch, matchId: matchId)
-        meetupTask = Task { [weak self] in
-            for await spot in meetupStream { self?.meetupSpot = spot }
+        // Register the postgres-change listeners BEFORE subscribing.
+        let matchStream = matchService.matchRowUpdates(on: ch, matchId: matchId)
+        matchTask = Task { [weak self] in
+            for await row in matchStream {
+                guard let self else { return }
+                self.meetupSpot = row.spot.isSet ? row.spot : nil
+                self.matchEnded = !row.isActive
+            }
         }
-        // Register the postgres-change listener BEFORE subscribing.
         let stream = service.messageInserts(on: ch, matchId: matchId)
         listenTask = Task { [weak self] in
             for await msg in stream {
@@ -152,7 +185,17 @@ final class ChatViewModel: ObservableObject {
                 }
             }
         }
-        await ch.subscribe()
+        do {
+            try await ch.subscribeWithError()
+        } catch {
+            print("❌ Chat Realtime subscribe failed: \(error)")
+            if !stopped { errorMessage = Copy.AppShell.chatLiveUpdatesFailed }
+        }
+        // Dismissed while subscribing: stop() already ran, so close it here.
+        if stopped {
+            await ch.unsubscribe()
+            if channel === ch { channel = nil }
+        }
     }
 
     func setMeetupSpot(_ place: Place) async {
@@ -168,7 +211,7 @@ final class ChatViewModel: ObservableObject {
 
     func send() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
+        guard !body.isEmpty, !matchEnded else { return }
         draft = ""
         do {
             let msg = try await service.sendMessage(matchId: matchId, body: body)
@@ -178,10 +221,15 @@ final class ChatViewModel: ObservableObject {
             print("❌ Send message error: \(error)")
             errorMessage = error.localizedDescription
             draft = body
+            // A send rejected because the match just ended: reflect it right away.
+            if let status = try? await matchService.fetchMatchStatus(matchId: matchId), status != "active" {
+                matchEnded = true
+            }
         }
     }
 
-    /// Block the other duo and cancel this match (§2). On success, signal the view to pop.
+    /// Block the other duo and cancel this match (§2). On success, signal the view to pop;
+    /// on failure stay in the chat with a visible error.
     func block() async {
         do {
             try await reportBlockService.blockMatch(matchId: matchId)
@@ -189,34 +237,39 @@ final class ChatViewModel: ObservableObject {
             didBlock = true
         } catch {
             print("❌ Chat block error: \(error)")
-            errorMessage = error.localizedDescription
+            errorMessage = "\(Copy.AppShell.blockFailed) (\(error.localizedDescription))"
         }
     }
 
-    /// Report the other duo (keeps the chat open).
-    func report(reason: ReportReason) async {
-        do { try await reportBlockService.reportMatch(matchId: matchId, reason: reason) }
-        catch {
+    /// Report the other duo (keeps the chat open). Returns true only if it was sent.
+    func report(reason: ReportReason) async -> Bool {
+        do {
+            try await reportBlockService.reportMatch(matchId: matchId, reason: reason)
+            return true
+        } catch {
             print("❌ Chat report error: \(error)")
-            errorMessage = error.localizedDescription
+            errorMessage = "\(Copy.AppShell.reportFailed) (\(error.localizedDescription))"
+            return false
         }
     }
 
     /// Unsubscribe on view disappear (§8).
     func stop() async {
+        stopped = true
         listenTask?.cancel()
         listenTask = nil
-        meetupTask?.cancel()
-        meetupTask = nil
+        matchTask?.cancel()
+        matchTask = nil
         if let channel {
-            await channel.unsubscribe()
             self.channel = nil
+            await channel.unsubscribe()
         }
     }
 }
 
 struct MatchChatView: View {
     @StateObject private var vm: ChatViewModel
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
 
     // Two-step block confirmation (§2): dialog → "are you sure" → block + leave.
@@ -259,20 +312,29 @@ struct MatchChatView: View {
 
             Divider()
 
-            HStack(spacing: 10) {
-                TextField("Message", text: $vm.draft, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...4)
-                Button {
-                    Task { await vm.send() }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 30))
-                        .foregroundStyle(.uchicagoMaroon.gradient)
+            if vm.matchEnded {
+                Text(Copy.AppShell.matchEnded)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            } else {
+                HStack(spacing: 10) {
+                    TextField("Message", text: $vm.draft, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...4)
+                    Button {
+                        Task { await vm.send() }
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 30))
+                            .foregroundStyle(.uchicagoMaroon.gradient)
+                    }
+                    .disabled(vm.draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                .disabled(vm.draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                .padding()
             }
-            .padding()
         }
         .navigationTitle("Chat")
         .navigationBarTitleDisplayMode(.inline)
@@ -315,7 +377,9 @@ struct MatchChatView: View {
         .confirmationDialog("Report this duo",
                             isPresented: $showReportReasons, titleVisibility: .visible) {
             ForEach(ReportReason.allCases) { reason in
-                Button(reason.rawValue) { Task { await vm.report(reason: reason); showReportSent = true } }
+                Button(reason.rawValue) {
+                    Task { if await vm.report(reason: reason) { showReportSent = true } }
+                }
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -333,6 +397,12 @@ struct MatchChatView: View {
         }
         // Leave the chat once the block goes through.
         .onChange(of: vm.didBlock) { blocked in if blocked { dismiss() } }
+        // Errors go to the app toast (drawn above sheets, CLAUDE.md §6).
+        .onChange(of: vm.errorMessage) { error in
+            guard let error else { return }
+            appState.toast = error
+            vm.errorMessage = nil
+        }
         .task { await vm.start() }
         .onDisappear { Task { await vm.stop() } }
     }

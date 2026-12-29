@@ -4,6 +4,9 @@ struct MainTabView: View {
     @EnvironmentObject var appState: AppState
     @State private var selectedTab: Tab = .discover
     @State private var chatMatch: IdentifiedMatch?
+    /// True while the APP (not the user) is dismissing presented sheets, so the
+    /// weekly-reset sheet closing then isn't recorded as "dismissed for this week".
+    @State private var appDrivenDismiss = false
 
     enum Tab: Int, CaseIterable {
         case discover
@@ -68,28 +71,36 @@ struct MainTabView: View {
                 .tag(Tab.profile)
         }
         .tint(.uchicagoMaroon)
-        // Live match banner, above all tabs.
-        .overlay(alignment: .top) {
-            if let banner = appState.matchBanner {
-                MatchBannerView(
-                    data: banner,
-                    onSayHi: {
-                        chatMatch = IdentifiedMatch(id: banner.matchId)
-                        appState.matchBanner = nil
-                    },
-                    onDismiss: { withAnimation { appState.matchBanner = nil } }
-                )
-                .transition(.move(edge: .top).combined(with: .opacity))
+        // The live match banner + toast render in AppOverlayView (own window, above
+        // sheets). "Say hi" lands here: close whatever is presented, then open the chat.
+        .onChange(of: appState.requestedChatMatchId) { id in
+            guard let id else { return }
+            appState.requestedChatMatchId = nil
+            appDrivenDismiss = true
+            OverlayWindowHost.dismissPresentedInAppWindow {
+                chatMatch = IdentifiedMatch(id: id)
+                appDrivenDismiss = false
             }
         }
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: appState.matchBanner)
         .sheet(item: $chatMatch) { m in
-            NavigationStack { MatchChatView(matchId: m.id) }
+            NavigationStack {
+                MatchChatView(matchId: m.id)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(Copy.AppShell.done) { chatMatch = nil }
+                        }
+                    }
+            }
         }
         // Weekly reset (§9): once per ISO week per duo, until answered or dismissed.
+        // Hidden (not dismissed) while a chat sheet is up; only a USER swipe-away counts
+        // as "don't ask again this week".
         .sheet(isPresented: Binding(
-            get: { appState.needsWeeklyReset && appState.matchBanner == nil && chatMatch == nil },
-            set: { if !$0 { appState.dismissWeeklyResetForThisWeek() } }
+            get: { appState.needsWeeklyReset && chatMatch == nil && !appDrivenDismiss },
+            set: { shown in
+                guard !shown, !appDrivenDismiss, chatMatch == nil, appState.needsWeeklyReset else { return }
+                appState.dismissWeeklyResetForThisWeek()
+            }
         )) {
             WeeklyResetSheet(
                 onSameWing: { Task { await appState.confirmSameWing() } },

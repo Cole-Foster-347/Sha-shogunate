@@ -53,20 +53,84 @@ class MatchService {
 
     // MARK: - Realtime match detection (§8: channel match:<activeDuoId>)
 
-    /// App-level channel for live match INSERTs. RLS (match_read) already restricts
-    /// delivered rows to matches this user participates in; we scope to the active duo
-    /// client-side (a Realtime postgres filter can't express duo_a OR duo_b).
+    /// App-level channel for live match INSERTs + UPDATEs. RLS (match_read) already
+    /// restricts delivered rows to matches this user participates in.
     func matchChannel(activeDuoId: UUID) -> RealtimeChannelV2 {
         supabase.realtimeV2.channel("match:\(activeDuoId.uuidString)")
     }
 
-    func matchInserts(on channel: RealtimeChannelV2) -> AsyncStream<DuoMatchDTO> {
-        let changes = channel.postgresChange(InsertAction.self, schema: "public", table: "match")
+    /// A live change to a match touching the active duo (§8: inserts + updates).
+    enum MatchChange {
+        case inserted(DuoMatchDTO)
+        case updated(DuoMatchDTO)
+    }
+
+    /// Live match INSERTs and UPDATEs for the active duo. A Realtime postgres filter
+    /// can't express `duo_a OR duo_b`, so we register one listener per column.
+    /// Register before subscribing.
+    func matchChanges(on channel: RealtimeChannelV2, activeDuoId: UUID) -> AsyncStream<MatchChange> {
+        let id = activeDuoId.uuidString
+        let insertsA = channel.postgresChange(InsertAction.self, schema: "public", table: "match",
+                                              filter: .eq("duo_a", value: id))
+        let insertsB = channel.postgresChange(InsertAction.self, schema: "public", table: "match",
+                                              filter: .eq("duo_b", value: id))
+        let updatesA = channel.postgresChange(UpdateAction.self, schema: "public", table: "match",
+                                              filter: .eq("duo_a", value: id))
+        let updatesB = channel.postgresChange(UpdateAction.self, schema: "public", table: "match",
+                                              filter: .eq("duo_b", value: id))
+        return AsyncStream { continuation in
+            let decoder = JSONDecoder()
+            let tasks = [
+                Task {
+                    for await c in insertsA {
+                        if let m = try? c.decodeRecord(as: DuoMatchDTO.self, decoder: decoder) { continuation.yield(.inserted(m)) }
+                    }
+                },
+                Task {
+                    for await c in insertsB {
+                        if let m = try? c.decodeRecord(as: DuoMatchDTO.self, decoder: decoder) { continuation.yield(.inserted(m)) }
+                    }
+                },
+                Task {
+                    for await c in updatesA {
+                        if let m = try? c.decodeRecord(as: DuoMatchDTO.self, decoder: decoder) { continuation.yield(.updated(m)) }
+                    }
+                },
+                Task {
+                    for await c in updatesB {
+                        if let m = try? c.decodeRecord(as: DuoMatchDTO.self, decoder: decoder) { continuation.yield(.updated(m)) }
+                    }
+                },
+            ]
+            continuation.onTermination = { _ in tasks.forEach { $0.cancel() } }
+        }
+    }
+
+    /// Current `match.status` (active | cancelled | completed), nil if not visible.
+    func fetchMatchStatus(matchId: UUID) async throws -> String? {
+        struct Row: Decodable { let status: String }
+        let rows: [Row] = try await supabase
+            .from("match").select("status")
+            .eq("id", value: matchId.uuidString)
+            .limit(1)
+            .execute().value
+        return rows.first?.status
+    }
+
+    /// Live status + meetup-spot changes for one open match (match UPDATEs). Register
+    /// before subscribing.
+    func matchRowUpdates(on channel: RealtimeChannelV2, matchId: UUID) -> AsyncStream<MatchLiveRow> {
+        let changes = channel.postgresChange(
+            UpdateAction.self,
+            schema: "public",
+            table: "match",
+            filter: .eq("id", value: matchId.uuidString)
+        )
         return AsyncStream { continuation in
             let task = Task {
                 for await change in changes {
-                    if let m = try? change.decodeRecord(as: DuoMatchDTO.self, decoder: JSONDecoder()) {
-                        continuation.yield(m)
+                    if let row = try? change.decodeRecord(as: MatchLiveRow.self, decoder: JSONDecoder()) {
+                        continuation.yield(row)
                     }
                 }
                 continuation.finish()
@@ -127,6 +191,20 @@ class MatchService {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+}
+
+/// The parts of a live `match` UPDATE an open chat cares about.
+struct MatchLiveRow: Decodable {
+    let status: String
+    let spot: MeetupSpot
+
+    init(from decoder: Decoder) throws {
+        struct StatusOnly: Decodable { let status: String }
+        status = try StatusOnly(from: decoder).status
+        spot = try MeetupSpot(from: decoder)
+    }
+
+    var isActive: Bool { status == "active" }
 }
 
 /// The match's pinned venue (columns from 0012_meetup_spot.sql).
