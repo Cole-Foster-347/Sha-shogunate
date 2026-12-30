@@ -65,7 +65,7 @@ Sha-shogunate/
 │       └── Config/               # SupabaseConfig (client), Environment.swift
 │                                 #   (gitignored; copy Environment.swift.template)
 ├── supabase/
-│   ├── migrations/               # 0001–0014 (source of truth, see §5)
+│   ├── migrations/               # 0001–0015 (source of truth, see §5)
 │   └── tests/                    # DB tests (run via scripts/test-db.sh)
 ├── scripts/                      # test-all.sh, test-db.sh, test-ios.sh
 ├── SETUP.md                      # one-time setup, dev project, testing
@@ -76,7 +76,8 @@ Sha-shogunate/
 Migrations: 0001_init · 0002_rls · 0003_auth_edu_hook · 0004_triggers ·
 0005_duo_invite · 0006_storage_photos · 0007_checkin · 0008_fix_edu_hook_email ·
 0009_checkin_two_codes · 0010_checkin_lock_cooldown · 0011_duo_lifecycle ·
-0012_meetup_spot · 0013_security_hardening · 0014_duo_photos_bucket
+0012_meetup_spot · 0013_security_hardening · 0014_duo_photos_bucket ·
+0015_seed_interest_tags
 
 ---
 
